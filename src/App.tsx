@@ -165,14 +165,14 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
       if (st.gate) {
         // Spoken consent window: the couple talks, then the step continues on its own.
         say("Pause and check in with your partner before this next part. Continue only if they want to. If not, say skip.", data.voice.name, data.voice.rate);
-        setHold(25); setPending(st.script);
+        setHold(10); setPending(st.script);
       } else if (hold > 0) setPending(st.script);
       else { say(st.script, data.voice.name, data.voice.rate); if (st.checkIn) setHold(10); }
     }
   }, [phase, idx]);
 
   function start() {
-    spoken.current = -2; setElapsed(0); setPaused(false); setHold(15); setPending(null); setVoiceCmd(""); setPhase("run");
+    spoken.current = -2; setElapsed(0); setPaused(false); setHold(10); setPending(null); setVoiceCmd(""); setPhase("run");
     say("Put the phone down. You can say stop at any time, for any reason. Starting in a moment.", data.voice.name, data.voice.rate);
     (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
   }
