@@ -172,7 +172,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   }, [phase, idx]);
 
   function start() {
-    spoken.current = -2; setElapsed(0); setPaused(false); setHold(10); setPending(null); setVoiceCmd(""); setPhase("run");
+    spoken.current = -2; setElapsed(0); setPaused(false); setHold(15); setPending(null); setVoiceCmd(""); setPhase("run");
     say("Put the phone down. You can say stop at any time, for any reason. Starting in a moment.", data.voice.name, data.voice.rate);
     (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
   }
