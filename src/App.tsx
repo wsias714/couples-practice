@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WEEKS, READY, SAFETY } from "./content/curriculum.ts";
 import { BUILTIN } from "./content/sessions.ts";
-import { buildTimeline, mergeSessions, stepAt, totalSec, type Checkin, type Session } from "./lib/session.ts";
+import { buildTimeline, mergeSessions, stepAt, totalSec, type Session } from "./lib/session.ts";
 import { empty, erase, load, save, type Data } from "./lib/store.ts";
 import { hush, say, voices } from "./lib/speech.ts";
 import { openFeedback } from "./feedback.ts";
@@ -87,7 +87,7 @@ function Today({ data, go }: { data: Data; go: (t: Tab) => void }) {
         {next ? <div>{new Date(next.whenISO).toLocaleString()}</div> : <div className="mut">None scheduled (Notes tab).</div>}
       </div>
       <button onClick={() => go("session")}>Start a session</button>
-      <p className="mut">{SAFETY}</p>
+      
     </>
   );
 }
@@ -119,7 +119,6 @@ function Plan({ data, upd, guides, read }: { data: Data; upd: (f: (d: Data) => D
 function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd: (f: (d: Data) => Data) => void }) {
   const [sid, setSid] = useState(sessions[0].id);
   const [tempo, setTempo] = useState(1);
-  const [ci, setCi] = useState<Checkin>({ goodTime: false, offLimits: "", pressure: data.prefs.pressure, bothReady: false });
   const [phase, setPhase] = useState<"check" | "run" | "done">("check");
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -137,7 +136,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const tl = useMemo(() => buildTimeline(session, tempo), [session, tempo]);
   const total = totalSec(tl);
   useEffect(() => {
-    const keys = ["_common/intro", "_common/gate", "_common/adjust", "_common/stop", ...session.steps.map((x) => `${session.id}/${x.id}`)];
+    const keys = ["_common/intro", "_common/adjust", "_common/stop", ...session.steps.map((x) => `${session.id}/${x.id}`)];
     prefetch(keys).then((r) => setAudioMsg(r.ready ? `Voice audio ready (${r.ready}/${r.total})` : "Using phone voice"));
   }, [session]);
   const idx = stepAt(tl, elapsed);
@@ -179,18 +178,14 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
     if (spoken.current !== idx) {
       spoken.current = idx;
       const st = tl[idx].step;
-      if (st.gate) {
-        // Spoken consent window: the couple talks, then the step continues on its own.
-        speak("_common/gate", "Pause and check in with your partner before this next part. Continue only if they want to. If not, say skip.");
-        setHold(10); setPending(st.script);
-      } else if (hold > 0) setPending(st.script);
-      else { speak(`${session.id}/${st.id}`, st.script); if (st.checkIn) setHold(10); }
+      if (hold > 0) setPending(st.script);
+      else speak(`${session.id}/${st.id}`, st.script);
     }
   }, [phase, idx]);
 
   function start() {
     spoken.current = -2; setElapsed(0); setPaused(false); setHold(15); setPending(null); setVoiceCmd(""); setPhase("run");
-    speak("_common/intro", "Put the phone down. You can say stop at any time, for any reason. Starting in a moment.");
+    speak("_common/intro", "Put the phone down. We'll begin in a moment.");
     (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
   }
   function finish() { quiet(); wake.current?.release(); setPhase("done"); }
@@ -202,23 +197,16 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   if (phase === "check")
     return (
       <>
-        <h1>Quick check-in</h1>
-        <p className="mut">Optional, a moment to agree on the plan.</p>
+        <h1>Session</h1>
         <label>Session
           <select value={sid} onChange={(e) => setSid(e.target.value)}>{sessions.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
         </label>
         <label>Length: {Math.round(total / 60)} min
           <input type="range" min={0.5} max={1.5} step={0.25} value={tempo} onChange={(e) => setTempo(+e.target.value)} />
         </label>
-        <div className="card">
-          <label><input type="checkbox" style={{ width: "auto" }} checked={ci.goodTime} onChange={(e) => setCi({ ...ci, goodTime: e.target.checked })} /> It is a good time for both of us, nothing is hurting.</label>
-          <label>Off-limits tonight (areas or anything else)<input value={ci.offLimits} onChange={(e) => setCi({ ...ci, offLimits: e.target.value })} /></label>
-          <label>Preferred pressure: {ci.pressure}/10<input type="range" min={1} max={10} value={ci.pressure} onChange={(e) => setCi({ ...ci, pressure: +e.target.value })} /></label>
-          <label><input type="checkbox" style={{ width: "auto" }} checked={ci.bothReady} onChange={(e) => setCi({ ...ci, bothReady: e.target.checked })} /> We are both ready. Either of us can say stop or adjust at any time.</label>
-        </div>
         <button onClick={start}>Begin</button>
         <p className="mut">{audioMsg}</p>
-        <p className="mut">{SAFETY}</p>
+        
       </>
     );
 
@@ -227,7 +215,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
       <>
         <h1>Aftercare</h1>
         <p>Water, warmth, a few quiet minutes. Debrief later in Notes.</p>
-        <button onClick={() => { setPhase("check"); setCi({ ...ci, goodTime: false, bothReady: false }); }}>Back</button>
+        <button onClick={() => { setPhase("check");  }}>Back</button>
       </>
     );
 
@@ -237,15 +225,15 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
       <div className="bar"><div style={{ width: `${Math.min(100, (elapsed / total) * 100)}%` }} /></div>
       <div className="big">{fmt(Math.max(0, cur.endSec - elapsed))}</div>
       <div className="card"><h2>{cur.step.region}</h2><div>{cur.step.stroke} · pressure ~{cur.step.pressure}/10</div><p className="mut">{cur.step.script}</p></div>
-      {hold > 0 && <div className="banner">{pending ? "Pause to check in with your partner" : "Check in: pressure good, lighter, or deeper?"} ({hold})</div>}
+      {hold > 0 && <div className="banner">Starting in {hold}…</div>}
       {voiceCmd && <div className="banner">{voiceCmd}</div>}
-      {paused && <div className="banner">Paused. Nothing continues until you resume.</div>}
+      {paused && <div className="banner">Paused.</div>}
       {tl[idx + 1] && <div className="mut">Next: {tl[idx + 1].step.region}</div>}
       <p>
         <button className="stop" onClick={stop}>STOP</button>
         <button className="sec" onClick={() => { setPaused((p) => !p); quiet(); }}>{paused ? "Resume" : "Pause"}</button>
         <button className="sec" onClick={() => { setPaused(true); speak("_common/adjust", "Adjust: lighter, deeper, slower, skip this area, or change position?"); }}>Adjust</button>
-        <button className="sec" onClick={() => { setElapsed(cur.endSec); }}>Skip step</button>
+        <button className="sec" onClick={() => { setElapsed(cur.endSec); }}>Skip</button>
         <button className="sec" onClick={finish}>End</button>
       </p>
     </>
@@ -270,7 +258,10 @@ function Md({ text }: { text: string }) {
 
 function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides: Guide[]; openId: string | null; setOpenId: (id: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  const vetted = videos.filter((v) => v.vetted);
+  const [hidden, setHidden] = useState<string[]>(() => JSON.parse(localStorage.getItem("practice.vhidden") ?? "[]"));
+  const [ok, setOk] = useState<string[]>(() => JSON.parse(localStorage.getItem("practice.vok") ?? "[]"));
+  const mark = (list: string[], set: (l: string[]) => void, key: string, url: string) => { const n = list.includes(url) ? list.filter((u) => u !== url) : [...list, url]; set(n); localStorage.setItem(key, JSON.stringify(n)); };
+  const vetted = videos.filter((v) => !hidden.includes(v.url));
   const idOf = (u: string) => /[?&]v=([\w-]{11})/.exec(u)?.[1] ?? /youtu\.be\/([\w-]{11})/.exec(u)?.[1];
   const g = guides.find((x) => x.id === openId);
   if (g)
@@ -300,13 +291,16 @@ function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides:
         </div>
       ))}
       <h2>Videos</h2>
-      {!vetted.length && <p className="mut">No vetted videos yet.</p>}
+      {!vetted.length && <p className="mut">No videos loaded yet.</p>}
+      {!!vetted.length && <p className="mut">Suggestions found by search. Tap Keep on the good ones and Hide on the rest. I haven't watched these.</p>}
       {vetted.map((v) => (
         <div className="card" key={v.url}>
-          <b>{v.title}</b> <span className="mut">· {v.topic}</span>
+          <b>{v.title}</b> <span className="mut">· {v.topic}{ok.includes(v.url) ? " · kept ✓" : ""}</span>
           {v.note && <div className="mut">{v.note}</div>}
           {open === v.url && idOf(v.url) && <iframe allowFullScreen src={`https://www.youtube-nocookie.com/embed/${idOf(v.url)}`} />}
           <div><button className="sec" onClick={() => setOpen(open === v.url ? null : v.url)}>{open === v.url ? "Close" : "Play"}</button>
+            <button className="sec" onClick={() => mark(ok, setOk, "practice.vok", v.url)}>{ok.includes(v.url) ? "Unkeep" : "Keep"}</button>
+            <button className="sec" onClick={() => mark(hidden, setHidden, "practice.vhidden", v.url)}>Hide</button>
             <a href={v.url} target="_blank" rel="noreferrer" style={{ color: "var(--acc)" }}>Open on YouTube</a></div>
         </div>
       ))}

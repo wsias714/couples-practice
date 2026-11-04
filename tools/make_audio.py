@@ -12,8 +12,7 @@ import soundfile as sf
 from kokoro_onnx import Kokoro
 
 COMMON = {
-    "intro": "Put the phone down. You can say stop at any time, for any reason. We'll begin in a moment.",
-    "gate": "Pause and check in with your partner before this next part. Continue only if they want to. If not, say skip.",
+    "intro": "Put the phone down. We'll begin in a moment.",
     "adjust": "Adjust: lighter, deeper, slower, skip this area, or change position?",
     "stop": "Stopping. Take a moment.",
 }

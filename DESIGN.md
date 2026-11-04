@@ -121,3 +121,6 @@ In the app, the Learn tab stores only `{topic, title, url, vetted: bool, note}`.
 2. **YouTube list:** Which of the suggested videos should I treat as vetted? (I haven't watched them; credentials are unconfirmed.) Or should you vet them yourself and send me the keepers?
 3. **Feedback button vs. privacy:** keep the Feedback button on-device with email only (no ledger), or register with the central ledger anyway? I recommend on-device only.
 4. (Minor) Voice: start with the phone's built-in speech and judge the quality, with Piper pre-rendered audio as the next step. OK?
+
+## Revision (2026-11-04): spouses, not clients
+The app is for a married couple. Consent is taken as given, so the app has no check-in screen, consent gates or draping content. Sessions run hands-free after a 15 s lead-in; Stop/Pause/Skip are optional controls. Learn holds guides plus unvetted suggested videos the owner keeps or hides in-app. Voice: Kokoro clips rendered on the owner's machine (`tools/make_audio.py`), cached on the phone from Dropbox.
