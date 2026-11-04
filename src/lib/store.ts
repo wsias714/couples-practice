@@ -9,12 +9,14 @@ export type Data = {
   appts: Appt[];
   prefs: { pressure: number; favor: string; avoid: string; music: string; temp: string };
   voice: { name: string; rate: number };
+  voiceCmds: boolean;
 };
 
 export const empty = (): Data => ({
   weeksDone: {}, debriefs: [], appts: [],
   prefs: { pressure: 5, favor: "", avoid: "", music: "", temp: "" },
   voice: { name: "", rate: 0.9 },
+  voiceCmds: false,
 });
 
 export function load(): Data {

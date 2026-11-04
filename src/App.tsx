@@ -116,7 +116,8 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const [elapsed, setElapsed] = useState(0);
   const [paused, setPaused] = useState(false);
   const [hold, setHold] = useState(0);
-  const [gated, setGated] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
+  const [voiceCmd, setVoiceCmd] = useState("");
   const spoken = useRef(-2);
   const wake = useRef<{ release: () => void } | null>(null);
   const session = sessions.find((s) => s.id === sid) ?? sessions[0];
@@ -125,30 +126,54 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const idx = stepAt(tl, elapsed);
 
   useEffect(() => {
-    if (phase !== "run" || paused || gated) return;
+    if (phase !== "run" || paused) return;
     const t = setInterval(() => {
       if (hold > 0) setHold((h) => h - 1);
       else setElapsed((e) => e + 1);
     }, 1000);
     return () => clearInterval(t);
-  }, [phase, paused, hold, gated]);
+  }, [phase, paused, hold]);
+
+  // Hands-free: speak the held line once a conversation window ends.
+  useEffect(() => {
+    if (phase === "run" && hold === 0 && pending) { say(pending, data.voice.name, data.voice.rate); setPending(null); }
+  }, [phase, hold, pending]);
+
+  // Optional voice commands (opt-in; the browser's speech service may process audio off-device).
+  useEffect(() => {
+    if (phase !== "run" || !data.voiceCmds) return;
+    const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+    if (!SR) return;
+    const rec = new SR(); rec.continuous = true; rec.interimResults = false;
+    rec.onresult = (ev: any) => {
+      const w = String(ev.results[ev.results.length - 1][0].transcript).toLowerCase();
+      if (/\b(stop|pause|wait)\b/.test(w)) { hush(); setPaused(true); setVoiceCmd("Paused: say resume to continue"); }
+      else if (/\b(resume|continue|go on)\b/.test(w)) { setPaused(false); setVoiceCmd(""); }
+      else if (/\bskip\b/.test(w)) { setHold(0); setPending(null); setElapsed((e) => { const i = stepAt(tl, e); return i >= 0 ? tl[i].endSec : e; }); }
+    };
+    rec.onend = () => { try { rec.start(); } catch { /* ignore */ } };
+    try { rec.start(); } catch { /* ignore */ }
+    return () => { rec.onend = null; try { rec.stop(); } catch { /* ignore */ } };
+  }, [phase, data.voiceCmds, tl]);
 
   useEffect(() => {
     if (phase !== "run") return;
     if (idx === -1) { finish(); return; }
     if (spoken.current !== idx) {
       spoken.current = idx;
-      if (tl[idx].step.gate) {
-        setGated(true);
-        say("Before this next part, check in. Only continue if your partner says yes. You can skip this part.", data.voice.name, data.voice.rate);
-      } else say(tl[idx].step.script, data.voice.name, data.voice.rate);
-      if (tl[idx].step.checkIn) setHold(10);
+      const st = tl[idx].step;
+      if (st.gate) {
+        // Spoken consent window: the couple talks, then the step continues on its own.
+        say("Pause and check in with your partner before this next part. Continue only if they want to. If not, say skip.", data.voice.name, data.voice.rate);
+        setHold(25); setPending(st.script);
+      } else if (hold > 0) setPending(st.script);
+      else { say(st.script, data.voice.name, data.voice.rate); if (st.checkIn) setHold(10); }
     }
   }, [phase, idx]);
 
   function start() {
-    spoken.current = -2; setElapsed(0); setPaused(false); setHold(0); setGated(false); setPhase("run");
-    say("You can say stop or adjust at any time, for any reason. Let's begin with three slow breaths.", data.voice.name, data.voice.rate);
+    spoken.current = -2; setElapsed(0); setPaused(false); setHold(15); setPending(null); setVoiceCmd(""); setPhase("run");
+    say("Put the phone down. You can say stop at any time, for any reason. Starting in a moment.", data.voice.name, data.voice.rate);
     (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
   }
   function finish() { hush(); wake.current?.release(); setPhase("done"); }
@@ -194,20 +219,15 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
       <div className="bar"><div style={{ width: `${Math.min(100, (elapsed / total) * 100)}%` }} /></div>
       <div className="big">{fmt(Math.max(0, cur.endSec - elapsed))}</div>
       <div className="card"><h2>{cur.step.region}</h2><div>{cur.step.stroke} · pressure ~{cur.step.pressure}/10</div><p className="mut">{cur.step.script}</p></div>
-      {gated && (
-        <div className="banner">Consent check: is it a clear yes from your partner for this part?
-          <div><button onClick={() => { setGated(false); say(cur.step.script, data.voice.name, data.voice.rate); }}>Yes, continue</button>
-            <button className="sec" onClick={() => { setGated(false); setElapsed(cur.endSec); }}>Skip this part</button></div>
-        </div>
-      )}
-      {hold > 0 && <div className="banner">Check in: pressure good, lighter, or deeper? ({hold})</div>}
+      {hold > 0 && <div className="banner">{pending ? "Pause to check in with your partner" : "Check in: pressure good, lighter, or deeper?"} ({hold})</div>}
+      {voiceCmd && <div className="banner">{voiceCmd}</div>}
       {paused && <div className="banner">Paused. Nothing continues until you resume.</div>}
       {tl[idx + 1] && <div className="mut">Next: {tl[idx + 1].step.region}</div>}
       <p>
         <button className="stop" onClick={stop}>STOP</button>
         <button className="sec" onClick={() => { setPaused((p) => !p); hush(); }}>{paused ? "Resume" : "Pause"}</button>
         <button className="sec" onClick={() => { setPaused(true); say("Adjust: lighter, deeper, slower, skip this area, or change position?", data.voice.name, data.voice.rate); }}>Adjust</button>
-        <button className="sec" onClick={() => { setGated(false); setElapsed(cur.endSec); }}>Skip step</button>
+        <button className="sec" onClick={() => { setElapsed(cur.endSec); }}>Skip step</button>
         <button className="sec" onClick={finish}>End</button>
       </p>
     </>
@@ -293,6 +313,7 @@ function Settings({ data, upd, sync, refresh }: { data: Data; upd: (f: (d: Data)
           </select>
         </label>
         <label>Speed: {data.voice.rate}<input type="range" min={0.6} max={1.2} step={0.05} value={data.voice.rate} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, rate: +e.target.value } }))} /></label>
+        <label><input type="checkbox" style={{ width: "auto" }} checked={data.voiceCmds} onChange={(e) => upd((d) => ({ ...d, voiceCmds: e.target.checked }))} /> Voice commands during a session (say stop, resume, skip). Uses the browser's speech service, which may send audio off this device.</label>
         <button className="sec" onClick={() => say("Match your hands to your partner's breathing.", data.voice.name, data.voice.rate)}>Test voice</button>
       </div>
       <div className="card">
