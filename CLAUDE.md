@@ -1,0 +1,2 @@
+# CLAUDE.md
+Private adult couples wellness practice app. Rules: the repo holds app code only (public is OK) and NEVER session scripts or personal notes; no analytics or network calls; no names (use "partner"); notes stay in localStorage; detailed scripts and the video list live in Dropbox `Apps/CouplesPractice/`, not git. Scripts stay instructional, tasteful and non-graphic. Run `npm run check` before commits. Design: DESIGN.md.

@@ -1,0 +1,321 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { WEEKS, READY, SAFETY } from "./content/curriculum.ts";
+import { BUILTIN } from "./content/sessions.ts";
+import { buildTimeline, mergeSessions, stepAt, totalSec, type Checkin, type Session } from "./lib/session.ts";
+import { empty, erase, load, save, type Data } from "./lib/store.ts";
+import { hush, say, voices } from "./lib/speech.ts";
+import { openFeedback } from "./feedback.ts";
+import * as dbx from "./lib/dropbox.ts";
+
+type Tab = "today" | "plan" | "session" | "learn" | "notes" | "settings";
+type Video = { topic: string; title: string; url: string; vetted: boolean; note?: string };
+
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const uid = () => Math.random().toString(16).slice(2, 10);
+
+async function priv<T>(name: string): Promise<T | null> {
+  try { const r = await fetch(`./private/${name}`, { cache: "no-store" }); return r.ok ? await r.json() : null; }
+  catch { return null; }
+}
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>("today");
+  const [data, setData] = useState<Data>(load);
+  const [sessions, setSessions] = useState<Session[]>(BUILTIN);
+  const [videos, setVideos] = useState<Video[]>([]);
+  useEffect(() => { save(data); }, [data]);
+  const [sync, setSync] = useState("");
+  const apply = (sj: unknown, vj: unknown) => {
+    if (sj) setSessions(mergeSessions(BUILTIN, sj));
+    if (Array.isArray(vj)) setVideos(vj as Video[]);
+  };
+  async function refresh() {
+    try {
+      if (dbx.isConnected()) {
+        setSync("Syncing…");
+        const [a, b] = await Promise.all([dbx.readText("/sessions.json"), dbx.readText("/videos.json")]);
+        const sj = a ? JSON.parse(a) : null, vj = b ? JSON.parse(b) : null;
+        if (a || b) localStorage.setItem("practice.content.v1", JSON.stringify({ sj, vj }));
+        apply(sj, vj);
+        setSync(`Dropbox content updated ${new Date().toLocaleTimeString()}`);
+        return;
+      }
+    } catch (e) { setSync(`Dropbox: ${(e as Error).message}`); }
+    try {
+      const c = JSON.parse(localStorage.getItem("practice.content.v1") ?? "null");
+      if (c) { apply(c.sj, c.vj); return; }
+    } catch { /* ignore */ }
+    apply(await priv("sessions.json"), await priv("videos.json"));
+  }
+  useEffect(() => {
+    dbx.finishAuthFromUrl().catch((e) => setSync(String(e.message))).finally(refresh);
+  }, []);
+  const upd = (f: (d: Data) => Data) => setData((d) => f(d));
+
+  return (
+    <>
+      <main>
+        {tab === "today" && <Today data={data} go={setTab} />}
+        {tab === "plan" && <Plan data={data} upd={upd} />}
+        {tab === "session" && <Runner sessions={sessions} data={data} upd={upd} />}
+        {tab === "learn" && <Learn videos={videos} />}
+        {tab === "notes" && <Notes data={data} upd={upd} sessions={sessions} />}
+        {tab === "settings" && <Settings data={data} upd={upd} sync={sync} refresh={refresh} />}
+      </main>
+      <nav>
+        {(["today", "plan", "session", "learn", "notes", "settings"] as Tab[]).map((t) => (
+          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+function Today({ data, go }: { data: Data; go: (t: Tab) => void }) {
+  const next = [...data.appts].filter((a) => new Date(a.whenISO) > new Date()).sort((a, b) => a.whenISO.localeCompare(b.whenISO))[0];
+  const week = WEEKS.find((w) => !data.weeksDone[w.n]) ?? WEEKS[11];
+  return (
+    <>
+      <h1>Practice</h1>
+      <div className="card"><h3>This week: {week.n}. {week.theme}</h3><div className="mut">{week.focus}</div></div>
+      <div className="card"><h3>Next session</h3>
+        {next ? <div>{new Date(next.whenISO).toLocaleString()}</div> : <div className="mut">None scheduled (Notes tab).</div>}
+      </div>
+      <button onClick={() => go("session")}>Start a session</button>
+      <p className="mut">{SAFETY}</p>
+    </>
+  );
+}
+
+function Plan({ data, upd }: { data: Data; upd: (f: (d: Data) => Data) => void }) {
+  return (
+    <>
+      <h1>12-week plan</h1>
+      <p className="mut">Two sessions a week plus a 10-minute solo drill. Check weeks off as you finish.</p>
+      {WEEKS.map((w) => (
+        <div className="card" key={w.n}>
+          <label style={{ color: "inherit" }}>
+            <input type="checkbox" style={{ width: "auto" }} checked={!!data.weeksDone[w.n]}
+              onChange={(e) => upd((d) => ({ ...d, weeksDone: { ...d.weeksDone, [w.n]: e.target.checked } }))} />
+            {" "}<b>{w.n}. {w.theme}</b>
+          </label>
+          <div className="mut">{w.focus}</div>
+        </div>
+      ))}
+      <h2>Ready to give guided sessions</h2>
+      <ul>{READY.map((r) => <li key={r}>{r}</li>)}</ul>
+    </>
+  );
+}
+
+function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd: (f: (d: Data) => Data) => void }) {
+  const [sid, setSid] = useState(sessions[0].id);
+  const [tempo, setTempo] = useState(1);
+  const [ci, setCi] = useState<Checkin>({ goodTime: false, offLimits: "", pressure: data.prefs.pressure, bothReady: false });
+  const [phase, setPhase] = useState<"check" | "run" | "done">("check");
+  const [elapsed, setElapsed] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [hold, setHold] = useState(0);
+  const [gated, setGated] = useState(false);
+  const spoken = useRef(-2);
+  const wake = useRef<{ release: () => void } | null>(null);
+  const session = sessions.find((s) => s.id === sid) ?? sessions[0];
+  const tl = useMemo(() => buildTimeline(session, tempo), [session, tempo]);
+  const total = totalSec(tl);
+  const idx = stepAt(tl, elapsed);
+
+  useEffect(() => {
+    if (phase !== "run" || paused || gated) return;
+    const t = setInterval(() => {
+      if (hold > 0) setHold((h) => h - 1);
+      else setElapsed((e) => e + 1);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [phase, paused, hold, gated]);
+
+  useEffect(() => {
+    if (phase !== "run") return;
+    if (idx === -1) { finish(); return; }
+    if (spoken.current !== idx) {
+      spoken.current = idx;
+      if (tl[idx].step.gate) {
+        setGated(true);
+        say("Before this next part, check in. Only continue if your partner says yes. You can skip this part.", data.voice.name, data.voice.rate);
+      } else say(tl[idx].step.script, data.voice.name, data.voice.rate);
+      if (tl[idx].step.checkIn) setHold(10);
+    }
+  }, [phase, idx]);
+
+  function start() {
+    spoken.current = -2; setElapsed(0); setPaused(false); setHold(0); setGated(false); setPhase("run");
+    say("You can say stop or adjust at any time, for any reason. Let's begin with three slow breaths.", data.voice.name, data.voice.rate);
+    (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
+  }
+  function finish() { hush(); wake.current?.release(); setPhase("done"); }
+  function stop() {
+    hush(); setPaused(true);
+    say("Stopping. Take a moment.", data.voice.name, data.voice.rate);
+  }
+
+  if (phase === "check")
+    return (
+      <>
+        <h1>Quick check-in</h1>
+        <p className="mut">Optional, a moment to agree on the plan.</p>
+        <label>Session
+          <select value={sid} onChange={(e) => setSid(e.target.value)}>{sessions.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select>
+        </label>
+        <label>Length: {Math.round(total / 60)} min
+          <input type="range" min={0.5} max={1.5} step={0.25} value={tempo} onChange={(e) => setTempo(+e.target.value)} />
+        </label>
+        <div className="card">
+          <label><input type="checkbox" style={{ width: "auto" }} checked={ci.goodTime} onChange={(e) => setCi({ ...ci, goodTime: e.target.checked })} /> It is a good time for both of us, nothing is hurting.</label>
+          <label>Off-limits tonight (areas or anything else)<input value={ci.offLimits} onChange={(e) => setCi({ ...ci, offLimits: e.target.value })} /></label>
+          <label>Preferred pressure: {ci.pressure}/10<input type="range" min={1} max={10} value={ci.pressure} onChange={(e) => setCi({ ...ci, pressure: +e.target.value })} /></label>
+          <label><input type="checkbox" style={{ width: "auto" }} checked={ci.bothReady} onChange={(e) => setCi({ ...ci, bothReady: e.target.checked })} /> We are both ready. Either of us can say stop or adjust at any time.</label>
+        </div>
+        <button onClick={start}>Begin</button>
+        <p className="mut">{SAFETY}</p>
+      </>
+    );
+
+  if (phase === "done")
+    return (
+      <>
+        <h1>Aftercare</h1>
+        <p>Water, warmth, a few quiet minutes. Debrief later in Notes.</p>
+        <button onClick={() => { setPhase("check"); setCi({ ...ci, goodTime: false, bothReady: false }); }}>Back</button>
+      </>
+    );
+
+  const cur = tl[Math.max(idx, 0)];
+  return (
+    <>
+      <div className="bar"><div style={{ width: `${Math.min(100, (elapsed / total) * 100)}%` }} /></div>
+      <div className="big">{fmt(Math.max(0, cur.endSec - elapsed))}</div>
+      <div className="card"><h2>{cur.step.region}</h2><div>{cur.step.stroke} · pressure ~{cur.step.pressure}/10</div><p className="mut">{cur.step.script}</p></div>
+      {gated && (
+        <div className="banner">Consent check: is it a clear yes from your partner for this part?
+          <div><button onClick={() => { setGated(false); say(cur.step.script, data.voice.name, data.voice.rate); }}>Yes, continue</button>
+            <button className="sec" onClick={() => { setGated(false); setElapsed(cur.endSec); }}>Skip this part</button></div>
+        </div>
+      )}
+      {hold > 0 && <div className="banner">Check in: pressure good, lighter, or deeper? ({hold})</div>}
+      {paused && <div className="banner">Paused. Nothing continues until you resume.</div>}
+      {tl[idx + 1] && <div className="mut">Next: {tl[idx + 1].step.region}</div>}
+      <p>
+        <button className="stop" onClick={stop}>STOP</button>
+        <button className="sec" onClick={() => { setPaused((p) => !p); hush(); }}>{paused ? "Resume" : "Pause"}</button>
+        <button className="sec" onClick={() => { setPaused(true); say("Adjust: lighter, deeper, slower, skip this area, or change position?", data.voice.name, data.voice.rate); }}>Adjust</button>
+        <button className="sec" onClick={() => { setGated(false); setElapsed(cur.endSec); }}>Skip step</button>
+        <button className="sec" onClick={finish}>End</button>
+      </p>
+    </>
+  );
+}
+
+function Learn({ videos }: { videos: Video[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const vetted = videos.filter((v) => v.vetted);
+  const idOf = (u: string) => /[?&]v=([\w-]{11})/.exec(u)?.[1] ?? /youtu\.be\/([\w-]{11})/.exec(u)?.[1];
+  return (
+    <>
+      <h1>Learn</h1>
+      {!vetted.length && <p className="mut">No vetted videos yet. They load from your private content folder once you mark them vetted.</p>}
+      {vetted.map((v) => (
+        <div className="card" key={v.url}>
+          <b>{v.title}</b> <span className="mut">· {v.topic}</span>
+          {v.note && <div className="mut">{v.note}</div>}
+          {open === v.url && idOf(v.url) && <iframe allowFullScreen src={`https://www.youtube-nocookie.com/embed/${idOf(v.url)}`} />}
+          <div><button className="sec" onClick={() => setOpen(open === v.url ? null : v.url)}>{open === v.url ? "Close" : "Play"}</button>
+            <a href={v.url} target="_blank" rel="noreferrer" style={{ color: "var(--acc)" }}>Open on YouTube</a></div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Notes({ data, upd, sessions }: { data: Data; upd: (f: (d: Data) => Data) => void; sessions: Session[] }) {
+  const [f, setF] = useState({ good: "", change: "", next: "", comfort: 8, sessionId: sessions[0].id });
+  const [when, setWhen] = useState("");
+  const p = data.prefs;
+  return (
+    <>
+      <h1>Notes</h1>
+      <h2>Preferences card</h2>
+      <div className="card">
+        <label>Default pressure: {p.pressure}/10<input type="range" min={1} max={10} value={p.pressure} onChange={(e) => upd((d) => ({ ...d, prefs: { ...d.prefs, pressure: +e.target.value } }))} /></label>
+        {(["favor", "avoid", "music", "temp"] as const).map((k) => (
+          <label key={k}>{k}<input value={p[k]} onChange={(e) => upd((d) => ({ ...d, prefs: { ...d.prefs, [k]: e.target.value } }))} /></label>
+        ))}
+      </div>
+      <h2>Debrief</h2>
+      <div className="card">
+        <label>What felt good<textarea value={f.good} onChange={(e) => setF({ ...f, good: e.target.value })} /></label>
+        <label>What to change<textarea value={f.change} onChange={(e) => setF({ ...f, change: e.target.value })} /></label>
+        <label>Next time<textarea value={f.next} onChange={(e) => setF({ ...f, next: e.target.value })} /></label>
+        <label>Partner comfort: {f.comfort}/10<input type="range" min={1} max={10} value={f.comfort} onChange={(e) => setF({ ...f, comfort: +e.target.value })} /></label>
+        <button onClick={() => { upd((d) => ({ ...d, debriefs: [{ id: uid(), ts: Date.now(), ...f }, ...d.debriefs] })); setF({ ...f, good: "", change: "", next: "" }); }}>Save</button>
+      </div>
+      {data.debriefs.map((b) => (
+        <div className="card" key={b.id}><div className="mut">{new Date(b.ts).toLocaleDateString()} · comfort {b.comfort}/10</div>
+          <div>+ {b.good}</div><div>~ {b.change}</div><div>→ {b.next}</div></div>
+      ))}
+      <h2>Schedule</h2>
+      <div className="card">
+        <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+        <button disabled={!when} onClick={() => { upd((d) => ({ ...d, appts: [...d.appts, { id: uid(), whenISO: new Date(when).toISOString(), sessionId: f.sessionId, note: "" }] })); setWhen(""); }}>Add</button>
+        <div className="mut">Calendar reminders are only created when you approve them in a Claude thread.</div>
+        {data.appts.map((a) => (
+          <div key={a.id}>{new Date(a.whenISO).toLocaleString()} <button className="sec" onClick={() => upd((d) => ({ ...d, appts: d.appts.filter((x) => x.id !== a.id) }))}>remove</button></div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Settings({ data, upd, sync, refresh }: { data: Data; upd: (f: (d: Data) => Data) => void; sync: string; refresh: () => void }) {
+  const [key, setKey] = useState(dbx.appKey());
+  const [vs, setVs] = useState(voices());
+  useEffect(() => { if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => setVs(voices()); }, []);
+  function exportData() {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
+    a.download = "practice.export.json"; a.click();
+  }
+  return (
+    <>
+      <h1>Settings</h1>
+      <div className="card">
+        <label>Voice
+          <select value={data.voice.name} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, name: e.target.value } }))}>
+            <option value="">Default</option>{vs.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+          </select>
+        </label>
+        <label>Speed: {data.voice.rate}<input type="range" min={0.6} max={1.2} step={0.05} value={data.voice.rate} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, rate: +e.target.value } }))} /></label>
+        <button className="sec" onClick={() => say("Match your hands to your partner's breathing.", data.voice.name, data.voice.rate)}>Test voice</button>
+      </div>
+      <div className="card">
+        <h3>Dropbox content</h3>
+        <p className="mut">Sessions and videos load from your Dropbox app folder. {dbx.isConnected() ? "Connected." : "Not connected."} {sync}</p>
+        {!dbx.appKey() || !dbx.isConnected() ? (
+          <>
+            <label>Dropbox app key<input value={key} onChange={(e) => setKey(e.target.value)} /></label>
+            <button disabled={!key.trim()} onClick={async () => { dbx.setAppKey(key); location.href = await dbx.startAuth(); }}>Connect Dropbox</button>
+          </>
+        ) : (
+          <>
+            <button className="sec" onClick={refresh}>Refresh now</button>
+            <button className="sec" onClick={() => { dbx.disconnect(); location.reload(); }}>Disconnect</button>
+          </>
+        )}
+      </div>
+      <div className="card">
+        <p className="mut">Everything is stored on this device only. No analytics, no accounts.</p>
+        <button className="sec" onClick={exportData}>Export my data</button>
+        <button className="sec" onClick={openFeedback}>Feedback</button>
+        <button className="stop" onClick={() => { if (confirm("Erase all data on this device?")) { erase(); upd(() => empty()); } }}>Erase everything</button>
+      </div>
+    </>
+  );
+}
