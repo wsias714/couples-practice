@@ -6,7 +6,7 @@ import os from "node:os";
 
 // Private content (detailed scripts, notes templates) lives in Dropbox, not git.
 // Override the folder with COUPLES_CONTENT_DIR. Served at /private/ by dev and preview only.
-const dir = process.env.COUPLES_CONTENT_DIR ?? path.join(os.homedir(), "Dropbox/Apps/CouplesPractice");
+const dir = process.env.COUPLES_CONTENT_DIR ?? path.join(os.homedir(), "Dropbox/Apps/Practice-wsias");
 
 function privateContent(): Plugin {
   const handler = (req: any, res: any, next: any) => {
