@@ -58,3 +58,15 @@ export async function readText(path: string): Promise<string | null> {
   if (!r.ok) throw new Error(`Dropbox read failed (${r.status})`);
   return r.text();
 }
+
+/** Reads a binary file from the app folder; null if missing. */
+export async function readBlob(path: string): Promise<Blob | null> {
+  const t = await token({ grant_type: "refresh_token", refresh_token: get(K.refresh) ?? "" });
+  const r = await fetch("https://content.dropboxapi.com/2/files/download", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${t.access_token}`, "Dropbox-API-Arg": JSON.stringify({ path }) },
+  });
+  if (r.status === 409) return null;
+  if (!r.ok) throw new Error(`Dropbox read failed (${r.status})`);
+  return r.blob();
+}

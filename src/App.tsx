@@ -6,8 +6,10 @@ import { empty, erase, load, save, type Data } from "./lib/store.ts";
 import { hush, say, voices } from "./lib/speech.ts";
 import { openFeedback } from "./feedback.ts";
 import * as dbx from "./lib/dropbox.ts";
+import { playClip, prefetch, stopClip } from "./lib/audio.ts";
 
 type Tab = "today" | "plan" | "session" | "learn" | "notes" | "settings";
+type Guide = { id: string; week: number; topic: string; title: string; body: string };
 type Video = { topic: string; title: string; url: string; vetted: boolean; note?: string };
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -23,9 +25,12 @@ export default function App() {
   const [data, setData] = useState<Data>(load);
   const [sessions, setSessions] = useState<Session[]>(BUILTIN);
   const [videos, setVideos] = useState<Video[]>([]);
+  const [guides, setGuides] = useState<Guide[]>([]);
+  const [openGuide, setOpenGuide] = useState<string | null>(null);
   useEffect(() => { save(data); }, [data]);
   const [sync, setSync] = useState("");
-  const apply = (sj: unknown, vj: unknown) => {
+  const apply = (sj: unknown, vj: unknown, gj?: unknown) => {
+    if (Array.isArray(gj)) setGuides(gj as Guide[]);
     if (sj) setSessions(mergeSessions(BUILTIN, sj));
     if (Array.isArray(vj)) setVideos(vj as Video[]);
   };
@@ -33,19 +38,19 @@ export default function App() {
     try {
       if (dbx.isConnected()) {
         setSync("Syncing…");
-        const [a, b] = await Promise.all([dbx.readText("/sessions.json"), dbx.readText("/videos.json")]);
-        const sj = a ? JSON.parse(a) : null, vj = b ? JSON.parse(b) : null;
-        if (a || b) localStorage.setItem("practice.content.v1", JSON.stringify({ sj, vj }));
-        apply(sj, vj);
+        const [a, b, c] = await Promise.all([dbx.readText("/sessions.json"), dbx.readText("/videos.json"), dbx.readText("/guides.json")]);
+        const sj = a ? JSON.parse(a) : null, vj = b ? JSON.parse(b) : null, gj = c ? JSON.parse(c) : null;
+        if (a || b || c) localStorage.setItem("practice.content.v1", JSON.stringify({ sj, vj, gj }));
+        apply(sj, vj, gj);
         setSync(`Dropbox content updated ${new Date().toLocaleTimeString()}`);
         return;
       }
     } catch (e) { setSync(`Dropbox: ${(e as Error).message}`); }
     try {
       const c = JSON.parse(localStorage.getItem("practice.content.v1") ?? "null");
-      if (c) { apply(c.sj, c.vj); return; }
+      if (c) { apply(c.sj, c.vj, c.gj); return; }
     } catch { /* ignore */ }
-    apply(await priv("sessions.json"), await priv("videos.json"));
+    apply(await priv("sessions.json"), await priv("videos.json"), await priv("guides.json"));
   }
   useEffect(() => {
     dbx.finishAuthFromUrl().catch((e) => setSync(String(e.message))).finally(refresh);
@@ -56,9 +61,9 @@ export default function App() {
     <>
       <main>
         {tab === "today" && <Today data={data} go={setTab} />}
-        {tab === "plan" && <Plan data={data} upd={upd} />}
+        {tab === "plan" && <Plan data={data} upd={upd} guides={guides} read={(id) => { setOpenGuide(id); setTab("learn"); }} />}
         {tab === "session" && <Runner sessions={sessions} data={data} upd={upd} />}
-        {tab === "learn" && <Learn videos={videos} />}
+        {tab === "learn" && <Learn videos={videos} guides={guides} openId={openGuide} setOpenId={setOpenGuide} />}
         {tab === "notes" && <Notes data={data} upd={upd} sessions={sessions} />}
         {tab === "settings" && <Settings data={data} upd={upd} sync={sync} refresh={refresh} />}
       </main>
@@ -87,7 +92,7 @@ function Today({ data, go }: { data: Data; go: (t: Tab) => void }) {
   );
 }
 
-function Plan({ data, upd }: { data: Data; upd: (f: (d: Data) => Data) => void }) {
+function Plan({ data, upd, guides, read }: { data: Data; upd: (f: (d: Data) => Data) => void; guides: Guide[]; read: (id: string) => void }) {
   return (
     <>
       <h1>12-week plan</h1>
@@ -100,6 +105,9 @@ function Plan({ data, upd }: { data: Data; upd: (f: (d: Data) => Data) => void }
             {" "}<b>{w.n}. {w.theme}</b>
           </label>
           <div className="mut">{w.focus}</div>
+          {guides.filter((x) => x.week === w.n).map((x) => (
+            <button key={x.id} className="sec" onClick={() => read(x.id)}>Read: {x.title}</button>
+          ))}
         </div>
       ))}
       <h2>Ready to give guided sessions</h2>
@@ -118,11 +126,20 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const [hold, setHold] = useState(0);
   const [pending, setPending] = useState<string | null>(null);
   const [voiceCmd, setVoiceCmd] = useState("");
+  const [audioMsg, setAudioMsg] = useState("");
   const spoken = useRef(-2);
+  const speak = (key: string, text: string) => {
+    hush(); playClip(key).then((ok) => { if (!ok) say(text, data.voice.name, data.voice.rate); });
+  };
+  const quiet = () => { hush(); stopClip(); };
   const wake = useRef<{ release: () => void } | null>(null);
   const session = sessions.find((s) => s.id === sid) ?? sessions[0];
   const tl = useMemo(() => buildTimeline(session, tempo), [session, tempo]);
   const total = totalSec(tl);
+  useEffect(() => {
+    const keys = ["_common/intro", "_common/gate", "_common/adjust", "_common/stop", ...session.steps.map((x) => `${session.id}/${x.id}`)];
+    prefetch(keys).then((r) => setAudioMsg(r.ready ? `Voice audio ready (${r.ready}/${r.total})` : "Using phone voice"));
+  }, [session]);
   const idx = stepAt(tl, elapsed);
 
   useEffect(() => {
@@ -136,7 +153,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
 
   // Hands-free: speak the held line once a conversation window ends.
   useEffect(() => {
-    if (phase === "run" && hold === 0 && pending) { say(pending, data.voice.name, data.voice.rate); setPending(null); }
+    if (phase === "run" && hold === 0 && pending) { speak(`${session.id}/${tl[Math.max(idx, 0)].step.id}`, pending); setPending(null); }
   }, [phase, hold, pending]);
 
   // Optional voice commands (opt-in; the browser's speech service may process audio off-device).
@@ -147,7 +164,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
     const rec = new SR(); rec.continuous = true; rec.interimResults = false;
     rec.onresult = (ev: any) => {
       const w = String(ev.results[ev.results.length - 1][0].transcript).toLowerCase();
-      if (/\b(stop|pause|wait)\b/.test(w)) { hush(); setPaused(true); setVoiceCmd("Paused: say resume to continue"); }
+      if (/\b(stop|pause|wait)\b/.test(w)) { quiet(); setPaused(true); setVoiceCmd("Paused: say resume to continue"); }
       else if (/\b(resume|continue|go on)\b/.test(w)) { setPaused(false); setVoiceCmd(""); }
       else if (/\bskip\b/.test(w)) { setHold(0); setPending(null); setElapsed((e) => { const i = stepAt(tl, e); return i >= 0 ? tl[i].endSec : e; }); }
     };
@@ -164,22 +181,22 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
       const st = tl[idx].step;
       if (st.gate) {
         // Spoken consent window: the couple talks, then the step continues on its own.
-        say("Pause and check in with your partner before this next part. Continue only if they want to. If not, say skip.", data.voice.name, data.voice.rate);
+        speak("_common/gate", "Pause and check in with your partner before this next part. Continue only if they want to. If not, say skip.");
         setHold(10); setPending(st.script);
       } else if (hold > 0) setPending(st.script);
-      else { say(st.script, data.voice.name, data.voice.rate); if (st.checkIn) setHold(10); }
+      else { speak(`${session.id}/${st.id}`, st.script); if (st.checkIn) setHold(10); }
     }
   }, [phase, idx]);
 
   function start() {
     spoken.current = -2; setElapsed(0); setPaused(false); setHold(15); setPending(null); setVoiceCmd(""); setPhase("run");
-    say("Put the phone down. You can say stop at any time, for any reason. Starting in a moment.", data.voice.name, data.voice.rate);
+    speak("_common/intro", "Put the phone down. You can say stop at any time, for any reason. Starting in a moment.");
     (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
   }
-  function finish() { hush(); wake.current?.release(); setPhase("done"); }
+  function finish() { quiet(); wake.current?.release(); setPhase("done"); }
   function stop() {
-    hush(); setPaused(true);
-    say("Stopping. Take a moment.", data.voice.name, data.voice.rate);
+    setPaused(true);
+    speak("_common/stop", "Stopping. Take a moment.");
   }
 
   if (phase === "check")
@@ -200,6 +217,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
           <label><input type="checkbox" style={{ width: "auto" }} checked={ci.bothReady} onChange={(e) => setCi({ ...ci, bothReady: e.target.checked })} /> We are both ready. Either of us can say stop or adjust at any time.</label>
         </div>
         <button onClick={start}>Begin</button>
+        <p className="mut">{audioMsg}</p>
         <p className="mut">{SAFETY}</p>
       </>
     );
@@ -225,8 +243,8 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
       {tl[idx + 1] && <div className="mut">Next: {tl[idx + 1].step.region}</div>}
       <p>
         <button className="stop" onClick={stop}>STOP</button>
-        <button className="sec" onClick={() => { setPaused((p) => !p); hush(); }}>{paused ? "Resume" : "Pause"}</button>
-        <button className="sec" onClick={() => { setPaused(true); say("Adjust: lighter, deeper, slower, skip this area, or change position?", data.voice.name, data.voice.rate); }}>Adjust</button>
+        <button className="sec" onClick={() => { setPaused((p) => !p); quiet(); }}>{paused ? "Resume" : "Pause"}</button>
+        <button className="sec" onClick={() => { setPaused(true); speak("_common/adjust", "Adjust: lighter, deeper, slower, skip this area, or change position?"); }}>Adjust</button>
         <button className="sec" onClick={() => { setElapsed(cur.endSec); }}>Skip step</button>
         <button className="sec" onClick={finish}>End</button>
       </p>
@@ -234,14 +252,55 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   );
 }
 
-function Learn({ videos }: { videos: Video[] }) {
+function Md({ text }: { text: string }) {
+  const bold = (t: string) => t.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
+  const out: JSX.Element[] = [];
+  let list: string[] = [];
+  const flush = () => { if (list.length) { const l = list; out.push(<ul key={out.length}>{l.map((x, i) => <li key={i}>{bold(x)}</li>)}</ul>); list = []; } };
+  for (const line of text.split("\n")) {
+    if (/^[-*] /.test(line)) { list.push(line.slice(2)); continue; }
+    if (/^\d+\. /.test(line)) { list.push(line.replace(/^\d+\. /, "")); continue; }
+    flush();
+    if (line.startsWith("## ")) out.push(<h3 key={out.length}>{line.slice(3)}</h3>);
+    else if (line.trim()) out.push(<p key={out.length}>{bold(line)}</p>);
+  }
+  flush();
+  return <>{out}</>;
+}
+
+function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides: Guide[]; openId: string | null; setOpenId: (id: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const vetted = videos.filter((v) => v.vetted);
   const idOf = (u: string) => /[?&]v=([\w-]{11})/.exec(u)?.[1] ?? /youtu\.be\/([\w-]{11})/.exec(u)?.[1];
+  const g = guides.find((x) => x.id === openId);
+  if (g)
+    return (
+      <>
+        <button className="sec" onClick={() => setOpenId(null)}>← Guides</button>
+        <h1>{g.title}</h1>
+        <div className="mut">{g.topic} · week {g.week}</div>
+        <Md text={g.body} />
+        <p className="mut">General information, not medical advice.</p>
+      </>
+    );
+  const topics = [...new Set(guides.map((x) => x.topic))];
   return (
     <>
       <h1>Learn</h1>
-      {!vetted.length && <p className="mut">No vetted videos yet. They load from your private content folder once you mark them vetted.</p>}
+      <h2>Guides</h2>
+      {!guides.length && <p className="mut">No guides yet. Connect Dropbox in Settings to load them.</p>}
+      {topics.map((t) => (
+        <div key={t}>
+          <h3>{t}</h3>
+          {guides.filter((x) => x.topic === t).sort((a, b) => a.week - b.week).map((x) => (
+            <div className="card" key={x.id} onClick={() => setOpenId(x.id)} style={{ cursor: "pointer" }}>
+              <b>{x.title}</b> <span className="mut">· week {x.week}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+      <h2>Videos</h2>
+      {!vetted.length && <p className="mut">No vetted videos yet.</p>}
       {vetted.map((v) => (
         <div className="card" key={v.url}>
           <b>{v.title}</b> <span className="mut">· {v.topic}</span>
