@@ -240,12 +240,27 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   );
 }
 
+/** Inline SVG diagram from guide content (your own Dropbox). Scripts and handlers are stripped. */
+function Diagram({ svg }: { svg: string }) {
+  const clean = svg
+    .replace(/<\/?(script|foreignObject|iframe|image)\b[^>]*>/gi, "")
+    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "")
+    .replace(/javascript:/gi, "");
+  return <div className="diagram" role="img" dangerouslySetInnerHTML={{ __html: clean }} />;
+}
+
 function Md({ text }: { text: string }) {
   const bold = (t: string) => t.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
   const out: JSX.Element[] = [];
   let list: string[] = [];
   const flush = () => { if (list.length) { const l = list; out.push(<ul key={out.length}>{l.map((x, i) => <li key={i}>{bold(x)}</li>)}</ul>); list = []; } };
+  let svg: string[] | null = null;
   for (const line of text.split("\n")) {
+    if (svg) {
+      if (line.startsWith("```")) { out.push(<Diagram key={out.length} svg={svg.join("\n")} />); svg = null; } else svg.push(line);
+      continue;
+    }
+    if (line.startsWith("```svg")) { flush(); svg = []; continue; }
     if (/^[-*] /.test(line)) { list.push(line.slice(2)); continue; }
     if (/^\d+\. /.test(line)) { list.push(line.replace(/^\d+\. /, "")); continue; }
     flush();

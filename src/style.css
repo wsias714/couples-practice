@@ -16,3 +16,8 @@ nav button.on { color:var(--acc); }
 .bar { height:6px; background:#3a4256; border-radius:3px; overflow:hidden; } .bar > div { height:100%; background:var(--acc); }
 .banner { background:#3d3a1f; border-radius:10px; padding:10px; margin:8px 0; }
 iframe { width:100%; aspect-ratio:16/9; border:0; border-radius:8px; }
+
+.diagram { background:var(--card); border-radius:12px; padding:10px; margin:12px 0; text-align:center; }
+.diagram svg { width:100%; height:auto; max-height:420px; }
+.diagram text { fill:var(--fg); font:12px system-ui,sans-serif; }
+.diagram .m { fill:var(--mut); font-size:11px; }
