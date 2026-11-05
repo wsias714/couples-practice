@@ -9,6 +9,14 @@ import * as dbx from "./lib/dropbox.ts";
 import { clearAudio, playClip, prefetch, stopClip, unlockAudio } from "./lib/audio.ts";
 
 type Tab = "today" | "plan" | "session" | "learn" | "notes" | "settings";
+const ICONS: Record<Tab, JSX.Element> = {
+  today: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
+  plan: <><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></>,
+  session: <><circle cx="12" cy="12" r="9" /><path d="M10 8.5l5 3.5-5 3.5z" /></>,
+  learn: <><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13C17 4 14 4.5 12 6z" /><path d="M12 6v13" /></>,
+  notes: <><path d="M5 3h10l4 4v14H5z" /><path d="M9 12h6M9 16h6" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></>,
+};
 type Guide = { id: string; week: number; topic: string; title: string; body: string };
 type Video = { topic: string; title: string; url: string; vetted: boolean; note?: string };
 
@@ -75,7 +83,10 @@ export default function App() {
       </main>
       <nav>
         {(["today", "plan", "session", "learn", "notes", "settings"] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>
+          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} aria-label={t}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[t]}</svg>
+            <span>{t}</span>
+          </button>
         ))}
       </nav>
     </>
