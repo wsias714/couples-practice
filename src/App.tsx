@@ -6,7 +6,7 @@ import { empty, erase, load, save, type Data } from "./lib/store.ts";
 import { hush, say, voices } from "./lib/speech.ts";
 import { openFeedback } from "./feedback.ts";
 import * as dbx from "./lib/dropbox.ts";
-import { playClip, prefetch, stopClip } from "./lib/audio.ts";
+import { clearAudio, playClip, prefetch, stopClip, unlockAudio } from "./lib/audio.ts";
 
 type Tab = "today" | "plan" | "session" | "learn" | "notes" | "settings";
 type Guide = { id: string; week: number; topic: string; title: string; body: string };
@@ -14,6 +14,8 @@ type Video = { topic: string; title: string; url: string; vetted: boolean; note?
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const uid = () => Math.random().toString(16).slice(2, 10);
+
+function jlist(k: string): string[] { try { const v = JSON.parse(localStorage.getItem(k) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
 
 async function priv<T>(name: string): Promise<T | null> {
   try { const r = await fetch(`./private/${name}`, { cache: "no-store" }); return r.ok ? await r.json() : null; }
@@ -40,7 +42,11 @@ export default function App() {
         setSync("Syncing…");
         const [a, b, c] = await Promise.all([dbx.readText("/sessions.json"), dbx.readText("/videos.json"), dbx.readText("/guides.json")]);
         const sj = a ? JSON.parse(a) : null, vj = b ? JSON.parse(b) : null, gj = c ? JSON.parse(c) : null;
-        if (a || b || c) localStorage.setItem("practice.content.v1", JSON.stringify({ sj, vj, gj }));
+        if (a || b || c) {
+          let old: { sj?: unknown; vj?: unknown; gj?: unknown } = {};
+          try { old = JSON.parse(localStorage.getItem("practice.content.v1") ?? "{}") ?? {}; } catch { /* ignore */ }
+          try { localStorage.setItem("practice.content.v1", JSON.stringify({ sj: sj ?? old.sj ?? null, vj: vj ?? old.vj ?? null, gj: gj ?? old.gj ?? null })); } catch { /* quota */ }
+        }
         apply(sj, vj, gj);
         setSync(`Dropbox content updated ${new Date().toLocaleTimeString()}`);
         return;
@@ -184,6 +190,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   }, [phase, idx]);
 
   function start() {
+    unlockAudio();
     spoken.current = -2; setElapsed(0); setPaused(false); setHold(15); setPending(null); setVoiceCmd(""); setPhase("run");
     speak("_common/intro", "Put the phone down. We'll begin in a moment.");
     (navigator as any).wakeLock?.request("screen").then((l: any) => (wake.current = l)).catch(() => {});
@@ -240,13 +247,24 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   );
 }
 
-/** Inline SVG diagram from guide content (your own Dropbox). Scripts and handlers are stripped. */
+/** Inline SVG diagram from guide content. Parsed and rebuilt from an allow-list; anything else is dropped. */
+const SVG_OK = new Set(["svg","g","path","circle","ellipse","rect","line","polyline","polygon","text","tspan","defs","marker"]);
+const ATTR_OK = new Set(["viewBox","d","cx","cy","r","rx","ry","x","y","x1","y1","x2","y2","width","height","points","transform","fill","stroke","stroke-width","stroke-linecap","stroke-linejoin","stroke-dasharray","fill-opacity","opacity","text-anchor","class","font-size","marker-end","marker-start","id","refX","refY","markerWidth","markerHeight","orient","xmlns"]);
+function cleanSvg(src: string): string {
+  const doc = new DOMParser().parseFromString(src, "image/svg+xml");
+  if (doc.querySelector("parsererror")) return "";
+  const walk = (n: Element): string => {
+    const tag = n.localName;
+    if (!SVG_OK.has(tag)) return "";
+    const attrs = [...n.attributes].filter((a) => ATTR_OK.has(a.name) && !/url\(|javascript:|data:/i.test(a.value.replace(/^url\(#\w+\)$/i, ""))).map((a) => ` ${a.name}="${a.value.replace(/"/g, "&quot;")}"`).join("");
+    const inner = [...n.childNodes].map((c) => c.nodeType === 3 ? (c.textContent ?? "").replace(/[<>&]/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[ch] as string)) : c.nodeType === 1 ? walk(c as Element) : "").join("");
+    return `<${tag}${attrs}>${inner}</${tag}>`;
+  };
+  return doc.documentElement.localName === "svg" ? walk(doc.documentElement) : "";
+}
 function Diagram({ svg }: { svg: string }) {
-  const clean = svg
-    .replace(/<\/?(script|foreignObject|iframe|image)\b[^>]*>/gi, "")
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*')/gi, "")
-    .replace(/javascript:/gi, "");
-  return <div className="diagram" role="img" dangerouslySetInnerHTML={{ __html: clean }} />;
+  const clean = cleanSvg(svg);
+  return clean ? <div className="diagram" role="img" dangerouslySetInnerHTML={{ __html: clean }} /> : null;
 }
 
 function Md({ text }: { text: string }) {
@@ -273,8 +291,8 @@ function Md({ text }: { text: string }) {
 
 function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides: Guide[]; openId: string | null; setOpenId: (id: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [hidden, setHidden] = useState<string[]>(() => JSON.parse(localStorage.getItem("practice.vhidden") ?? "[]"));
-  const [ok, setOk] = useState<string[]>(() => JSON.parse(localStorage.getItem("practice.vok") ?? "[]"));
+  const [hidden, setHidden] = useState<string[]>(() => jlist("practice.vhidden"));
+  const [ok, setOk] = useState<string[]>(() => jlist("practice.vok"));
   const mark = (list: string[], set: (l: string[]) => void, key: string, url: string) => { const n = list.includes(url) ? list.filter((u) => u !== url) : [...list, url]; set(n); localStorage.setItem(key, JSON.stringify(n)); };
   const vetted = videos.filter((v) => !hidden.includes(v.url));
   const idOf = (u: string) => /[?&]v=([\w-]{11})/.exec(u)?.[1] ?? /youtu\.be\/([\w-]{11})/.exec(u)?.[1];
@@ -403,7 +421,7 @@ function Settings({ data, upd, sync, refresh }: { data: Data; upd: (f: (d: Data)
         <p className="mut">Everything is stored on this device only. No analytics, no accounts.</p>
         <button className="sec" onClick={exportData}>Export my data</button>
         <button className="sec" onClick={openFeedback}>Feedback</button>
-        <button className="stop" onClick={() => { if (confirm("Erase all data on this device?")) { erase(); upd(() => empty()); } }}>Erase everything</button>
+        <button className="stop" onClick={() => { if (confirm("Erase all data on this device?")) { erase(); Object.keys(localStorage).filter((k) => k.startsWith("practice.") || k.startsWith("app-feedback")).forEach((k) => localStorage.removeItem(k)); clearAudio(); upd(() => empty()); } }}>Erase everything</button>
       </div>
     </>
   );
