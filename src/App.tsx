@@ -84,7 +84,7 @@ export default function App() {
         {tab === "today" && <Today data={data} go={setTab} />}
         {tab === "plan" && <Plan data={data} upd={upd} guides={guides} read={(id) => { setOpenGuide(id); setTab("learn"); }} />}
         {tab === "session" && <Runner sessions={sessions} data={data} upd={upd} />}
-        {tab === "learn" && <Learn videos={videos} guides={guides} openId={openGuide} setOpenId={setOpenGuide} />}
+        {tab === "learn" && <Learn data={data} upd={upd} videos={videos} guides={guides} openId={openGuide} setOpenId={setOpenGuide} />}
         {tab === "notes" && <Notes data={data} upd={upd} sessions={sessions} />}
         {tab === "settings" && <Settings data={data} upd={upd} sync={sync} refresh={refresh} />}
       </main>
@@ -307,13 +307,25 @@ function Md({ text }: { text: string }) {
   return <>{out}</>;
 }
 
-function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides: Guide[]; openId: string | null; setOpenId: (id: string | null) => void }) {
+function Progress({ done, total, label }: { done: number; total: number; label: string }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return (
+    <div className="card" style={{ margin: "6px 0 12px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between" }}><b>{done} of {total} {label}</b><span className="mut">{pct}%</span></div>
+      <div className="bar" style={{ marginTop: 6 }}><div style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
+function Learn({ data, upd, videos, guides, openId, setOpenId }: { data: Data; upd: (f: (d: Data) => Data) => void; videos: Video[]; guides: Guide[]; openId: string | null; setOpenId: (id: string | null) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [hidden, setHidden] = useState<string[]>(() => jlist("practice.vhidden"));
   const [ok, setOk] = useState<string[]>(() => jlist("practice.vok"));
   const mark = (list: string[], set: (l: string[]) => void, key: string, url: string) => { const n = list.includes(url) ? list.filter((u) => u !== url) : [...list, url]; set(n); localStorage.setItem(key, JSON.stringify(n)); };
   const vetted = videos.filter((v) => !hidden.includes(v.url));
   const idOf = (u: string) => /[?&]v=([\w-]{11})/.exec(u)?.[1] ?? /youtu\.be\/([\w-]{11})/.exec(u)?.[1];
+  const read = data.guidesRead ?? {};
+  const nRead = guides.filter((x) => read[x.id]).length;
   const g = guides.find((x) => x.id === openId);
   if (g)
     return (
@@ -323,6 +335,10 @@ function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides:
         <div className="mut">{g.topic} · week {g.week}</div>
         <Md text={g.body} />
         <p className="mut">General information, not medical advice.</p>
+        <button className={read[g.id] ? "sec" : ""} style={{ width: "100%" }}
+          onClick={() => { upd((d) => ({ ...d, guidesRead: { ...d.guidesRead, [g.id]: !d.guidesRead[g.id] } })); if (!read[g.id]) setOpenId(null); }}>
+          {read[g.id] ? "✓ Read (tap to undo)" : "Mark as read"}
+        </button>
       </>
     );
   const topics = [...new Set(guides.map((x) => x.topic))];
@@ -331,12 +347,13 @@ function Learn({ videos, guides, openId, setOpenId }: { videos: Video[]; guides:
       <h1>Learn</h1>
       <h2>Guides</h2>
       {!guides.length && <p className="mut">No guides yet. Connect Dropbox in Settings to load them.</p>}
+      {guides.length > 0 && <Progress done={nRead} total={guides.length} label="guides read" />}
       {topics.map((t) => (
         <div key={t}>
-          <h3>{t}</h3>
+          <h3>{t} <span className="mut">{guides.filter((x) => x.topic === t && read[x.id]).length}/{guides.filter((x) => x.topic === t).length}</span></h3>
           {guides.filter((x) => x.topic === t).sort((a, b) => a.week - b.week).map((x) => (
             <div className="card" key={x.id} onClick={() => setOpenId(x.id)} style={{ cursor: "pointer" }}>
-              <b>{x.title}</b> <span className="mut">· week {x.week}</span>
+              <b>{read[x.id] ? "✓ " : ""}{x.title}</b> <span className="mut">· week {x.week}</span>
             </div>
           ))}
         </div>

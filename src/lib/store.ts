@@ -5,6 +5,7 @@ export type Debrief = { id: string; ts: number; sessionId: string; good: string;
 export type Appt = { id: string; whenISO: string; sessionId: string; note: string };
 export type Data = {
   weeksDone: Record<number, boolean>;
+  guidesRead: Record<string, boolean>;
   debriefs: Debrief[];
   appts: Appt[];
   prefs: { pressure: number; favor: string; avoid: string; music: string; temp: string };
@@ -13,7 +14,7 @@ export type Data = {
 };
 
 export const empty = (): Data => ({
-  weeksDone: {}, debriefs: [], appts: [],
+  weeksDone: {}, guidesRead: {}, debriefs: [], appts: [],
   prefs: { pressure: 5, favor: "", avoid: "", music: "", temp: "" },
   voice: { name: "", rate: 0.9 },
   voiceCmds: false,
