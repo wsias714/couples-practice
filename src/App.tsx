@@ -23,6 +23,12 @@ type Video = { topic: string; title: string; url: string; vetted: boolean; note?
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const uid = () => Math.random().toString(16).slice(2, 10);
 
+/** Pull the newest app version (bypassing the phone's cached copy) and reload. */
+async function hardReload() {
+  try { await fetch("./index.html", { cache: "reload" }); } catch { /* offline: just reload */ }
+  location.replace(`${location.pathname}?r=${Date.now()}`);
+}
+
 function jlist(k: string): string[] { try { const v = JSON.parse(localStorage.getItem(k) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
 
 async function priv<T>(name: string): Promise<T | null> {
@@ -73,6 +79,7 @@ export default function App() {
 
   return (
     <>
+      <button className="reload" aria-label="Reload app" title="Reload latest version and content" onClick={hardReload}>↻</button>
       <main>
         {tab === "today" && <Today data={data} go={setTab} />}
         {tab === "plan" && <Plan data={data} upd={upd} guides={guides} read={(id) => { setOpenGuide(id); setTab("learn"); }} />}
@@ -424,6 +431,8 @@ function Settings({ data, upd, sync, refresh }: { data: Data; upd: (f: (d: Data)
         ) : (
           <>
             <button className="sec" onClick={refresh}>Refresh now</button>
+            <button className="sec" onClick={hardReload}>Reload app</button>
+            <div className="mut">App build: {new Date(__BUILD__).toLocaleString()}</div>
             <button className="sec" onClick={() => { dbx.disconnect(); location.reload(); }}>Disconnect</button>
           </>
         )}
