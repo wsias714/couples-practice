@@ -11,26 +11,28 @@ const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 export function unlockAudio() { try { el.src = SILENCE; void el.play().catch(() => {}); } catch { /* ignore */ } }
 
 const hashes = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(HASHES) ?? "{}"); } catch { return {}; } };
-const url = (key: string) => `/clip/${key}.mp3`;
+const url = (voice: string, key: string) => `/clip/${voice}/${key}.mp3`;
 
 /** Download any missing or changed clips for these keys. Returns how many are ready. */
-export async function prefetch(keys: string[]): Promise<{ ready: number; total: number }> {
-  if (!("caches" in window) || !dbx.isConnected()) return { ready: 0, total: keys.length };
+export async function prefetch(voice: string, keys: string[]): Promise<{ ready: number; total: number }> {
+  if (!voice || !("caches" in window) || !dbx.isConnected()) return { ready: 0, total: keys.length };
   const cache = await caches.open(CACHE);
   const have = hashes();
   let man: Record<string, string> = {};
-  try { man = JSON.parse((await dbx.readText("/audio/manifest.json")) ?? "{}"); localStorage.setItem("practice.audio.manifest", JSON.stringify(man)); }
-  catch { try { man = JSON.parse(localStorage.getItem("practice.audio.manifest") ?? "{}"); } catch { /* ignore */ } }
+  const mk = `practice.audio.manifest.${voice}`;
+  try { man = JSON.parse((await dbx.readText(`/audio/${voice}/manifest.json`)) ?? "{}"); localStorage.setItem(mk, JSON.stringify(man)); }
+  catch { try { man = JSON.parse(localStorage.getItem(mk) ?? "{}"); } catch { /* ignore */ } }
   let ready = 0;
   for (const k of keys) {
     const want = man[k];
     if (!want) continue;
-    if (have[k] !== want || !(await cache.match(url(k)))) {
+    const hk = `${voice}/${k}`;
+    if (have[hk] !== want || !(await cache.match(url(voice, k)))) {
       try {
-        const b = await dbx.readBlob(`/audio/${k}.mp3`);
+        const b = await dbx.readBlob(`/audio/${voice}/${k}.mp3`);
         if (!b) continue;
-        await cache.put(url(k), new Response(b, { headers: { "Content-Type": "audio/mpeg" } }));
-        have[k] = want; localStorage.setItem(HASHES, JSON.stringify(have));
+        await cache.put(url(voice, k), new Response(b, { headers: { "Content-Type": "audio/mpeg" } }));
+        have[hk] = want; localStorage.setItem(HASHES, JSON.stringify(have));
       } catch { continue; }
     }
     ready++;
@@ -41,16 +43,16 @@ export async function prefetch(keys: string[]): Promise<{ ready: number; total: 
 /** Remove every cached clip and its bookkeeping. */
 export async function clearAudio() {
   try { await caches.delete(CACHE); } catch { /* ignore */ }
-  localStorage.removeItem(HASHES); localStorage.removeItem("practice.audio.manifest");
+  localStorage.removeItem(HASHES); Object.keys(localStorage).filter((k) => k.startsWith("practice.audio.manifest")).forEach((k) => localStorage.removeItem(k));
 }
 
 export function stopClip() { el.pause(); }
 
 /** Plays a cached clip; resolves false if there is none (caller falls back to device speech). */
-export async function playClip(key: string): Promise<boolean> {
+export async function playClip(voice: string, key: string): Promise<boolean> {
   stopClip();
-  if (!("caches" in window)) return false;
-  const r = await (await caches.open(CACHE)).match(url(key));
+  if (!voice || !("caches" in window)) return false;
+  const r = await (await caches.open(CACHE)).match(url(voice, key));
   if (!r) return false;
   const next = URL.createObjectURL(await r.blob());
   if (blobUrl) URL.revokeObjectURL(blobUrl);

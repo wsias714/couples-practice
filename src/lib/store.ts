@@ -9,14 +9,14 @@ export type Data = {
   debriefs: Debrief[];
   appts: Appt[];
   prefs: { pressure: number; favor: string; avoid: string; music: string; temp: string };
-  voice: { name: string; rate: number };
+  voice: { name: string; rate: number; clip: string };
   voiceCmds: boolean;
 };
 
 export const empty = (): Data => ({
   weeksDone: {}, guidesRead: {}, debriefs: [], appts: [],
   prefs: { pressure: 5, favor: "", avoid: "", music: "", temp: "" },
-  voice: { name: "", rate: 0.9 },
+  voice: { name: "", rate: 0.9, clip: "river" },
   voiceCmds: false,
 });
 

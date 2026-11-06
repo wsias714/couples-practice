@@ -151,8 +151,9 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const [voiceCmd, setVoiceCmd] = useState("");
   const [audioMsg, setAudioMsg] = useState("");
   const spoken = useRef(-2);
+  const clip = data.voice.clip ?? "river";
   const speak = (key: string, text: string) => {
-    hush(); playClip(key).then((ok) => { if (!ok) say(text, data.voice.name, data.voice.rate); });
+    hush(); playClip(clip, key).then((ok) => { if (!ok) say(text, data.voice.name, data.voice.rate); });
   };
   const quiet = () => { hush(); stopClip(); };
   const wake = useRef<{ release: () => void } | null>(null);
@@ -161,8 +162,8 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const total = totalSec(tl);
   useEffect(() => {
     const keys = ["_common/intro", "_common/adjust", "_common/stop", ...session.steps.map((x) => `${session.id}/${x.id}`)];
-    prefetch(keys).then((r) => setAudioMsg(r.ready ? `Voice audio ready (${r.ready}/${r.total})` : "Using phone voice"));
-  }, [session]);
+    prefetch(clip, keys).then((r) => setAudioMsg(r.ready ? `Voice audio ready (${r.ready}/${r.total})` : "Using phone voice"));
+  }, [session, clip]);
   const idx = stepAt(tl, elapsed);
 
   useEffect(() => {
@@ -428,7 +429,14 @@ function Settings({ data, upd, sync, refresh }: { data: Data; upd: (f: (d: Data)
     <>
       <h1>Settings</h1>
       <div className="card">
-        <label>Voice
+        <label>Guide voice
+          <select value={data.voice.clip ?? "river"} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, clip: e.target.value } }))}>
+            <option value="river">River (relaxed)</option>
+            <option value="nicole">Nicole (soft)</option>
+            <option value="">Phone voice</option>
+          </select>
+        </label>
+        <label>Phone voice (fallback)
           <select value={data.voice.name} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, name: e.target.value } }))}>
             <option value="">Default</option>{vs.map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
           </select>
