@@ -151,7 +151,7 @@ function Runner({ sessions, data, upd }: { sessions: Session[]; data: Data; upd:
   const [voiceCmd, setVoiceCmd] = useState("");
   const [audioMsg, setAudioMsg] = useState("");
   const spoken = useRef(-2);
-  const clip = data.voice.clip ?? "river";
+  const clip = data.voice.clip ?? "nicole";
   const speak = (key: string, text: string) => {
     hush(); playClip(clip, key).then((ok) => { if (!ok) say(text, data.voice.name, data.voice.rate); });
   };
@@ -430,8 +430,8 @@ function Settings({ data, upd, sync, refresh }: { data: Data; upd: (f: (d: Data)
       <h1>Settings</h1>
       <div className="card">
         <label>Guide voice
-          <select value={data.voice.clip ?? "river"} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, clip: e.target.value } }))}>
-            <option value="river">River (relaxed)</option>
+          <select value={data.voice.clip ?? "nicole"} onChange={(e) => upd((d) => ({ ...d, voice: { ...d.voice, clip: e.target.value } }))}>
+            <option value="river">River (short cues only)</option>
             <option value="nicole">Nicole (soft)</option>
             <option value="">Phone voice</option>
           </select>
