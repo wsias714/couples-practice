@@ -31,7 +31,7 @@ async function token(body: Record<string, string>): Promise<{ access_token: stri
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: appKey(), ...body }),
   });
-  if (!r.ok) throw new Error(`Dropbox auth failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(`Dropbox auth failed (${r.status})`), { status: r.status, error: await r.json().catch(() => ({})) });
   return r.json();
 }
 
@@ -55,7 +55,7 @@ export async function readText(path: string): Promise<string | null> {
     headers: { Authorization: `Bearer ${t.access_token}`, "Dropbox-API-Arg": JSON.stringify({ path }) },
   });
   if (r.status === 409) return null;
-  if (!r.ok) throw new Error(`Dropbox read failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(`Dropbox read failed (${r.status})`), { status: r.status });
   return r.text();
 }
 
@@ -67,6 +67,6 @@ export async function readBlob(path: string): Promise<Blob | null> {
     headers: { Authorization: `Bearer ${t.access_token}`, "Dropbox-API-Arg": JSON.stringify({ path }) },
   });
   if (r.status === 409) return null;
-  if (!r.ok) throw new Error(`Dropbox read failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(`Dropbox read failed (${r.status})`), { status: r.status });
   return r.blob();
 }

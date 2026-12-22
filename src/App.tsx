@@ -6,6 +6,7 @@ import { empty, erase, load, save, type Data } from "./lib/store.ts";
 import { hush, say, voices } from "./lib/speech.ts";
 import { openFeedback } from "./feedback.ts";
 import * as dbx from "./lib/dropbox.ts";
+import { isAuthError } from "./lib/dbxerr.ts";
 import { clearAudio, playClip, prefetch, stopClip, unlockAudio } from "./lib/audio.ts";
 
 type Tab = "today" | "plan" | "session" | "learn" | "notes" | "settings";
@@ -45,6 +46,7 @@ export default function App() {
   const [openGuide, setOpenGuide] = useState<string | null>(null);
   useEffect(() => { save(data); }, [data]);
   const [sync, setSync] = useState("");
+  const [expired, setExpired] = useState(false);
   const apply = (sj: unknown, vj: unknown, gj?: unknown) => {
     if (Array.isArray(gj)) setGuides(gj as Guide[]);
     if (sj) setSessions(mergeSessions(BUILTIN, sj));
@@ -62,10 +64,14 @@ export default function App() {
           try { localStorage.setItem("practice.content.v1", JSON.stringify({ sj: sj ?? old.sj ?? null, vj: vj ?? old.vj ?? null, gj: gj ?? old.gj ?? null })); } catch { /* quota */ }
         }
         apply(sj, vj, gj);
+        setExpired(false);
         setSync(`Dropbox content updated ${new Date().toLocaleTimeString()}`);
         return;
       }
-    } catch (e) { setSync(`Dropbox: ${(e as Error).message}`); }
+    } catch (e) {
+      if (isAuthError(e)) setExpired(true);
+      setSync(isAuthError(e) ? "Dropbox sign-in expired." : `Dropbox: ${(e as Error).message}`);
+    }
     try {
       const c = JSON.parse(localStorage.getItem("practice.content.v1") ?? "null");
       if (c) { apply(c.sj, c.vj, c.gj); return; }
@@ -81,6 +87,12 @@ export default function App() {
     <>
       <button className="reload" aria-label="Reload app" title="Reload latest version and content" onClick={hardReload}>↻</button>
       <main>
+        {expired && (
+          <div className="banner" role="alert" style={{ paddingRight: 56 }}>
+            Dropbox sign-in expired. Your notes are saved on this phone. New sessions and guides load after you reconnect.
+            <button onClick={async () => { location.href = await dbx.startAuth(); }}>Reconnect</button>
+          </div>
+        )}
         {tab === "today" && <Today data={data} go={setTab} />}
         {tab === "plan" && <Plan data={data} upd={upd} guides={guides} read={(id) => { setOpenGuide(id); setTab("learn"); }} />}
         {tab === "session" && <Runner sessions={sessions} data={data} upd={upd} />}
