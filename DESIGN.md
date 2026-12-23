@@ -1,8 +1,8 @@
 # Couples Practice: design (Phase 1)
 
-Status: draft for Wade's review. Nothing is built. Private, adult, consensual couples use only.
+Status: draft for the owner's review. Nothing is built. Private, adult, consensual couples use only.
 
-**Privacy rules (fixed):** local or on Wade's own device only. No public GitHub Pages, no GitHub remote, no analytics. Not in Bench's mirror snapshot, projects book, Asana, automations descriptions or any shared doc; the only registry text allowed is the one line "Couples wellness practice app (private)". No names of family members in code or files: the other person is always "partner". Progress and notes stay on the device (localStorage or a local file). Hosting is not chosen; Wade decides (see Decisions).
+**Privacy rules (fixed):** local or on the owner's own device only. No public GitHub Pages, no GitHub remote, no analytics. Not in Bench's mirror snapshot, projects book, Asana, automations descriptions or any shared doc; the only registry text allowed is the one line "Couples wellness practice app (private)". No names of family members in code or files: the other person is always "partner". Progress and notes stay on the device (localStorage or a local file). Hosting is not chosen; the owner decides (see Decisions).
 
 ## 1. Curriculum: 12 weeks
 
@@ -51,14 +51,14 @@ A session is a JSON/TS data file: an ordered list of **steps**, each with `id`, 
 
 ## 3. Voice approach
 
-- **First choice: the browser's Web Speech API (`speechSynthesis`)** on the phone. Free, offline-capable on iOS/Android system voices, no data leaves the device. Quality varies; let Wade pick a voice and rate in Settings.
+- **First choice: the browser's Web Speech API (`speechSynthesis`)** on the phone. Free, offline-capable on iOS/Android system voices, no data leaves the device. Quality varies; let the owner pick a voice and rate in Settings.
 - **Fallback if the phone voices are too robotic:** pre-rendered audio files from a free offline TTS (Piper or similar) generated on this machine and stored with the app (local only, sizes are small for short scripts). Same step-runner, just plays files instead.
-- **Not used without Wade's yes and a cost estimate:** any paid cloud TTS (ElevenLabs, OpenAI, Google, etc.). If wanted later, the estimate is character count of scripts times the vendor's per-character price; for ~10 sessions of ~1,500 words each it is typically a few dollars one-time with pre-rendering.
+- **Not used without the owner's yes and a cost estimate:** any paid cloud TTS (ElevenLabs, OpenAI, Google, etc.). If wanted later, the estimate is character count of scripts times the vendor's per-character price; for ~10 sessions of ~1,500 words each it is typically a few dollars one-time with pre-rendering.
 - Screen stays awake during a session (Wake Lock API); audio ducks when a check-in is asked; background-tab speech reliability on iOS must be tested on a real phone.
 
 ## 4. YouTube: link and embed only
 
-Rules: never download, rip or copy videos or captions. Link out or use the standard YouTube embed (`youtube-nocookie.com/embed/<id>`) inside the "Learn" tab. Videos are suggestions that **Wade must vet before they go in the app**. Search snippets show titles but I have **not watched any of these and could not confirm presenter credentials** from the snippets; the credential notes below are only what the search descriptions said. Confirm on the channel's About page. Only the app UI; no video data stored.
+Rules: never download, rip or copy videos or captions. Link out or use the standard YouTube embed (`youtube-nocookie.com/embed/<id>`) inside the "Learn" tab. Videos are suggestions that **the owner must vet before they go in the app**. Search snippets show titles but I have **not watched any of these and could not confirm presenter credentials** from the snippets; the credential notes below are only what the search descriptions said. Confirm on the channel's About page. Only the app UI; no video data stored.
 
 **Topic A: Full-body basics for couples**
 1. A Couples Massage Tutorial For Beginners: https://www.youtube.com/watch?v=7wC127JjoNI
@@ -94,28 +94,28 @@ Rules: never download, rip or copy videos or captions. Link out or use the stand
 4. The 7 Best Intimacy Exercises for Couples (described as a licensed psychotherapist): https://www.youtube.com/watch?v=YMUpTaRhuGM
 5. The Ultimate Guide to Couples Massage (presented by a sex-education officer at a products company, which is promotional; vet or skip): https://www.youtube.com/watch?v=IB2sJ4_PJu8
 
-Note: several Topic E results are promotional or make a point of recommending a certified sex therapist. None of them clearly covers consent check-ins; the app's own check-in (section 2) covers that. Wade should skip any video with an explicit or sensationalized title. Clickbait and explicit-titled videos are excluded. A certified professional (e.g. AASECT sex therapist or a licensed massage therapist) is the right route for anything beyond relaxation and connection.
+Note: several Topic E results are promotional or make a point of recommending a certified sex therapist. None of them clearly covers consent check-ins; the app's own check-in (section 2) covers that. the owner should skip any video with an explicit or sensationalized title. Clickbait and explicit-titled videos are excluded. A certified professional (e.g. AASECT sex therapist or a licensed massage therapist) is the right route for anything beyond relaxation and connection.
 
-In the app, the Learn tab stores only `{topic, title, url, vetted: bool, note}`. Wade's vetting flips `vetted` and only vetted ones show.
+In the app, the Learn tab stores only `{topic, title, url, vetted: bool, note}`. the owner's vetting flips `vetted` and only vetted ones show.
 
 ## 5. Scheduling
 
 - Sessions are scheduled inside the app (day, time, duration, theme). No server.
-- Optional calendar reminder: write an event on Wade's **wadesias** personal calendar via `gws-wadesias` (not the Claude Calendar connector, which is Julie's account), **no attendees, `sendUpdates=none`**.
-- **Only when Wade approves each batch.** The app does not create calendar events on its own; it generates a proposed list ("Practice: 7pm Tue, 60 min") that Wade confirms in a Claude thread, which then runs the `gws-wadesias` commands.
+- Optional calendar reminder: write an event on the owner's personal calendar (not the work account), **no attendees, `sendUpdates=none`**.
+- **Only when the owner approves each batch.** The app does not create calendar events on its own; it generates a proposed list ("Practice: 7pm Tue, 60 min") that the owner confirms in a Claude thread, which then runs the the calendar CLI commands.
 - Event titles stay neutral: "Practice session" with no description. No words that reveal the app's purpose, because the personal calendar syncs to other devices and mirrors into Omarchy's calendar JSON (`calendar-events.json`).
 
 ## 6. App shape
 
 - **Phone PWA**, React + Vite, TS, like the other Sias apps. Tabs: **Today** (next session, start), **Plan** (12-week curriculum, checkable), **Session** (runner with voice), **Learn** (vetted video list), **Notes** (debriefs, preferences card), **Settings** (voice, rate, wake lock, data export/erase).
-- **Data:** `localStorage` only, plus manual export/import to a local JSON file Wade chooses to save. **No Dropbox sync by default** (APPS.md item 2 does not apply: sensitive; if Wade wants backup, use an encrypted local export). Nothing is synced to Bench or the mirror.
-- **Feedback button (APPS.md item 9):** `_shared/feedback/` is meant to send to a central ledger via Dropbox or Bench, which conflicts with the privacy rules. Proposed approach: use the "no Dropbox, no server" mode from the README (`initFeedback({ app })` with no transport): items stay on the device and the panel offers email. The wording of the button is neutral, and I'd suggest that registration in `feedback-apps.json` be skipped or use the neutral one-line label, **Wade's call** (see Decisions). Feedback text must never carry session notes.
+- **Data:** `localStorage` only, plus manual export/import to a local JSON file the owner chooses to save. **No Dropbox sync by default** (APPS.md item 2 does not apply: sensitive; if the owner wants backup, use an encrypted local export). Nothing is synced to Bench or the mirror.
+- **Feedback button (APPS.md item 9):** `_shared/feedback/` is meant to send to a central ledger via Dropbox or Bench, which conflicts with the privacy rules. Proposed approach: use the "no Dropbox, no server" mode from the README (`initFeedback({ app })` with no transport): items stay on the device and the panel offers email. The wording of the button is neutral, and I'd suggest that registration in `feedback-apps.json` be skipped or use the neutral one-line label, **the owner's call** (see Decisions). Feedback text must never carry session notes.
 - **Registry:** one neutral line only: "Couples wellness practice app (private)". Not in `apps.md`'s detail, not in Bench's `projects/`, not in automations.
 - **Repo:** `~/Projects/couples-practice`, `git init` done, local only, no remote. `.gitignore`: `node_modules`, `dist`, `.local/`, `.claude/`, any exports.
 - **Hosting (open):** options are (a) run `vite preview` on this machine and open it on the phone over the home LAN or Tailscale, (b) a private, auth-gated Cloudflare Pages site (Access gate, per the `cloudflare` skill), (c) a local-only file/APK-style install. Nothing is chosen.
 - **Tests/check:** `npm run check` (test + typecheck + build), including a test that the session runner can never start without the consent check-in and that Stop always works.
 
-## Decisions needed from Wade
+## Decisions needed from the owner
 
 1. **Hosting:** LAN/Tailscale from this machine (simplest, most private; phone must be on that network), or a private Cloudflare Access-gated site (works anywhere, more setup)? I recommend the first for now.
 2. **YouTube list:** Which of the suggested videos should I treat as vetted? (I haven't watched them; credentials are unconfirmed.) Or should you vet them yourself and send me the keepers?
