@@ -1,6 +1,6 @@
-# Couples Practice: design (Phase 1)
+# Couples Practice: design
 
-Status: draft for the owner's review. Nothing is built. Private, adult, consensual couples use only.
+Status: built. Private, adult, consensual couples use only. Sections 1-6 are the original massage design; where they differ, the revisions at the end win.
 
 **Privacy rules (fixed):** local or on the owner's own device only. No public GitHub Pages, no GitHub remote, no analytics. Not in Bench's mirror snapshot, projects book, Asana, automations descriptions or any shared doc; the only registry text allowed is the one line "Couples wellness practice app (private)". No names of family members in code or files: the other person is always "partner". Progress and notes stay on the device (localStorage or a local file). Hosting is not chosen; the owner decides (see Decisions).
 
@@ -124,3 +124,14 @@ In the app, the Learn tab stores only `{topic, title, url, vetted: bool, note}`.
 
 ## Revision (2026-11-04): spouses, not clients
 The app is for a married couple. Consent is taken as given, so the app has no check-in screen, consent gates or draping content. Sessions run hands-free after a 15 s lead-in; Stop/Pause/Skip are optional controls. Learn holds guides plus unvetted suggested videos the owner keeps or hides in-app. Voice: Kokoro clips rendered on the owner's machine (`tools/make_audio.py`), cached on the phone from Dropbox.
+
+## Revision (2026-12-25): one app for the whole practice
+The massage course is now one section ("Level up") of a wider app, hosted on GitHub Pages with a Dropbox app folder.
+
+- **Tabs:** Today, Noticed, Ideas, Dates, Level up. A Sunday check-in picks at most two plans; unfinished ones expire.
+- **No scoring.** No streaks, points or counts of affection, touch or the partner's response. After quiet weeks the app offers less, not more.
+- **The app never writes or sends a message** for the owner.
+- **Lock:** a passcode on open and after a minute away; a massage session can start without it.
+- **Coach:** the laptop job suggests; the owner adds or dismisses. Nothing is added to plans on its own.
+- **Reminders:** neutral titles on a calendar that is not shared with anyone.
+- **Backup and data flow:** `docs/capture-and-sync.md`.

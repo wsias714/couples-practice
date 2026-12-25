@@ -1,7 +1,7 @@
-// Minimal Dropbox client (OAuth PKCE, no secret, read-only use). The Dropbox app is "App folder" scoped,
+// Minimal Dropbox client (OAuth PKCE, no secret). The Dropbox app is "App folder" scoped,
 // so it can only see Apps/<AppName>/. Tokens stay in this device's localStorage.
 const K = { appKey: "practice.dbx.key", refresh: "practice.dbx.refresh", verifier: "practice.dbx.verifier" };
-export const DEFAULT_APP_KEY: string = import.meta.env.VITE_DROPBOX_APP_KEY ?? "";
+export const DEFAULT_APP_KEY: string = import.meta.env?.VITE_DROPBOX_APP_KEY ?? "";
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* ignore */ } };
@@ -69,4 +69,43 @@ export async function readBlob(path: string): Promise<Blob | null> {
   if (r.status === 409) return null;
   if (!r.ok) throw Object.assign(new Error(`Dropbox read failed (${r.status})`), { status: r.status });
   return r.blob();
+}
+
+async function access(): Promise<string> {
+  return (await token({ grant_type: "refresh_token", refresh_token: get(K.refresh) ?? "" })).access_token;
+}
+
+/** A text file and its revision; null if missing. */
+export async function readWithRev(path: string): Promise<{ text: string; rev: string } | null> {
+  const r = await fetch("https://content.dropboxapi.com/2/files/download", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${await access()}`, "Dropbox-API-Arg": JSON.stringify({ path }) },
+  });
+  if (r.status === 409) return null;
+  if (!r.ok) throw Object.assign(new Error(`Dropbox read failed (${r.status})`), { status: r.status });
+  const meta = JSON.parse(r.headers.get("dropbox-api-result") ?? "{}") as { rev?: string };
+  return { text: await r.text(), rev: meta.rev ?? "" };
+}
+
+/**
+ * Write a file. `rev` null = only if it does not exist; a rev = only if unchanged since;
+ * "overwrite" = always. Returns the new rev, or null on a conflict.
+ */
+export async function write(path: string, body: string, rev: string | null | "overwrite"): Promise<string | null> {
+  const mode = rev === "overwrite" ? "overwrite" : rev ? { ".tag": "update", update: rev } : "add";
+  const r = await fetch("https://content.dropboxapi.com/2/files/upload", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${await access()}`,
+      "Content-Type": "application/octet-stream",
+      "Dropbox-API-Arg": JSON.stringify({ path, mode, autorename: false, mute: true, strict_conflict: true }),
+    },
+    body,
+  });
+  if (r.status === 409) return null;
+  if (!r.ok) {
+    const error = await r.json().catch(() => ({}));
+    throw Object.assign(new Error(`Dropbox save failed (${r.status})`), { status: r.status, error });
+  }
+  return ((await r.json()) as { rev: string }).rev;
 }

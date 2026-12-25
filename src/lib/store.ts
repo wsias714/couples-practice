@@ -1,29 +1,19 @@
-// All data stays on this device (localStorage). No network, no analytics.
+// Everything the owner types lives here, on the device. The only copy that leaves is the
+// passphrase-locked backup (backup.ts).
+import { empty, upgrade, type Data } from "./model.ts";
+
 const KEY = "practice.v1";
-
-export type Debrief = { id: string; ts: number; sessionId: string; good: string; change: string; next: string; comfort: number };
-export type Appt = { id: string; whenISO: string; sessionId: string; note: string };
-export type Data = {
-  weeksDone: Record<number, boolean>;
-  guidesRead: Record<string, boolean>;
-  debriefs: Debrief[];
-  appts: Appt[];
-  prefs: { pressure: number; favor: string; avoid: string; music: string; temp: string };
-  voice: { name: string; rate: number; clip: string };
-  voiceCmds: boolean;
-};
-
-export const empty = (): Data => ({
-  weeksDone: {}, guidesRead: {}, debriefs: [], appts: [],
-  prefs: { pressure: 5, favor: "", avoid: "", music: "", temp: "" },
-  voice: { name: "", rate: 0.9, clip: "river" },
-  voiceCmds: false,
-});
+export * from "./model.ts";
 
 export function load(): Data {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...empty(), ...JSON.parse(raw) } : empty();
+    if (!raw) return { ...empty(), startedAt: Date.now() };
+    const parsed = JSON.parse(raw);
+    // Keep the untouched original once, from before the app grew.
+    if (parsed.updatedAt === undefined && !localStorage.getItem(`${KEY}.old`)) localStorage.setItem(`${KEY}.old`, raw);
+    const d = upgrade(parsed);
+    return d.startedAt ? d : { ...d, startedAt: Date.now() };
   } catch { return empty(); }
 }
 export function save(d: Data) { localStorage.setItem(KEY, JSON.stringify(d)); }

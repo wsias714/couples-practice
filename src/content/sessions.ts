@@ -16,7 +16,7 @@ export const BUILTIN: Session[] = [
       { id: "mid", region: "Mid and upper back", stroke: "Gliding and gentle circles", durationSec: 240, pressure: 4,
         script: "Work up the back with slow circles beside the spine, never on it." },
       { id: "shoulders", region: "Shoulders", stroke: "Kneading", durationSec: 210, pressure: 4,
-        script: "Shoulders now. Slow kneading. Match your hands to her breathing." },
+        script: "Shoulders now. Slow kneading. Match your hands to their breathing." },
       { id: "close", region: "Whole back", stroke: "Light long strokes", durationSec: 120, pressure: 2,
         script: "Slow, light strokes. Then rest your hands, and lift them off gradually." },
     ],

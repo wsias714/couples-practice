@@ -1,0 +1,9 @@
+[Unit]
+Description=Practice app daily refresh
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=-%h/Projects/omarchy-workspace/scripts/wait-online.sh
+ExecStart=/usr/bin/env node %h/Projects/couples-practice/desktop/coach.ts
+TimeoutStartSec=900
