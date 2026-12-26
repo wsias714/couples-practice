@@ -6,6 +6,7 @@
 |---|---|---|---|
 | `state.enc`, `backups/state-<weekday>.enc` | phone | laptop job | yes |
 | `daily.enc`, `coach.enc` | laptop job | phone | yes |
+| `feedback/<id>.json` | phone (Feedback button, new files only) | central feedback collector | no |
 | `ideas.json`, `occasions.json`, `lessons.json`, `sessions.json`, `guides.json`, `videos.json`, `audio/` | edited by hand or by a thread | phone, job | no |
 
 - Lock: AES-GCM, key from the passphrase (PBKDF2). `src/lib/crypto.ts`, shared by phone and laptop. Laptop copy of the passphrase: `~/.config/practice/key` (made once by `node desktop/setup-key.ts`).
