@@ -37,7 +37,7 @@ export function Ideas({ data, upd, ideas }: { data: Data; upd: Upd; ideas: Idea[
       {list.map((i) => (
         <div className="card" key={i.id}>
           <p>{i.text} {i.tag && <span className="tag">{i.tag}</span>}</p>
-          <button className="sec" disabled={planned.has(i.text)} onClick={() => upd((d) => addPlan(d, i.text))}>{planned.has(i.text) ? "In this week ✓" : "Add to this week"}</button>
+          <button className="sec" disabled={planned.has(i.text)} onClick={() => upd((d) => addPlan(d, i.text, i.cat))}>{planned.has(i.text) ? "In this week ✓" : "Add to this week"}</button>
           <button className="sec" onClick={() => upd((d) => (mine.has(i.id) ? remove(d, "ideas", i.id) : { ...d, hidden: [...d.hidden, i.id] }))}>Remove</button>
         </div>
       ))}

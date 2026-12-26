@@ -131,6 +131,7 @@ The massage course is now one section ("Level up") of a wider app, hosted on Git
 - **Tabs:** Today, Noticed, Ideas, Dates, Level up. A Sunday check-in picks at most two plans; unfinished ones expire.
 - **No scoring.** No streaks, points or counts of affection, touch or the partner's response. After quiet weeks the app offers less, not more.
 - **The app never writes or sends a message** for the owner.
+- **Home is a calendar:** 2 weeks (day by day), 3 months and a year (by week), plus what is coming up. A mark means it happened; there are no totals.
 - **Lock:** a passcode on open and after a minute away; a massage session can start without it.
 - **Coach:** the laptop job suggests; the owner adds or dismisses. Nothing is added to plans on its own.
 - **Reminders:** neutral titles on a calendar that is not shared with anyone.

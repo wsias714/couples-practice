@@ -1,4 +1,4 @@
-import { uid, weekKey, type Data } from "../lib/store.ts";
+import { uid, weekKey, type Cat, type Data } from "../lib/store.ts";
 import type { Suggestion } from "../lib/feeds.ts";
 
 export const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -60,10 +60,10 @@ export function Chips<T extends string>({ options, value, pick }: { options: [T,
 }
 
 /** Add to this week's plans (no duplicates). */
-export function addPlan(d: Data, text: string): Data {
+export function addPlan(d: Data, text: string, cat?: Cat): Data {
   const week = weekKey(new Date());
   if (d.plans.some((p) => p.week === week && p.text === text)) return d;
-  return { ...d, plans: [...d.plans, { id: uid(), week, text }] };
+  return { ...d, plans: [...d.plans, { id: uid(), week, text, cat }] };
 }
 
 /** Ideas from the laptop job. Each one can be planned, kept, or turned down (turned down never comes back). */
@@ -79,7 +79,7 @@ export function Suggested({ data, upd, items, title }: { data: Data; upd: (f: (d
         <div className="plan" key={s.id}>
           <div>{s.text}</div>
           {s.why && <div className="mut">{s.why}</div>}
-          <button className="sec" onClick={() => upd((d) => addPlan(d, s.text))}>This week</button>
+          <button className="sec" onClick={() => upd((d) => addPlan(d, s.text, s.cat))}>This week</button>
           <button className="sec" onClick={() => upd((d) => ({ ...d, ideas: [...d.ideas, { id: uid(), cat: s.cat, text: s.text }] }))}>Keep</button>
           <button className="sec" onClick={() => upd((d) => no(d, s.text))}>No thanks</button>
         </div>

@@ -43,3 +43,33 @@ label.check input, input[type="checkbox"] { width:20px; height:20px; flex:none; 
 .lock input { display:block; max-width:220px; margin:8px auto; text-align:center; letter-spacing:8px; font-size:24px; }
 .lock .massage { display:block; margin:40px auto 8px; }
 button.link { background:none; color:var(--mut); text-decoration:underline; font-size:.85rem; }
+
+:root { --say:#257de0; --do:#f47230; --date:#00b894; --touch:#f2a600; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; flex:none; }
+.say { background:var(--say); } .do { background:var(--do); } .date { background:var(--date); } .touch { background:var(--touch); }
+.dot.none { background:var(--line); }
+.cal { display:grid; grid-template-columns:repeat(7, 1fr); gap:2px; margin:6px 0 10px; }
+.cal .dow { text-align:center; font-size:.72rem; color:var(--mut); }
+.cal button.day { display:flex; flex-direction:column; align-items:center; justify-content:space-between; min-height:46px; min-width:0; margin:0; padding:4px 0 5px; border-radius:8px; background:var(--bg); color:var(--fg); border:2px solid transparent; font-size:.85rem; }
+.cal button.day small { font-size:.62rem; color:var(--mut); }
+.cal button.day.future { background:var(--card); border-color:var(--line); color:var(--mut); }
+.cal button.day.planned { border-color:var(--date); }
+.cal button.day.today { border-color:var(--fg); font-weight:700; }
+.cal button.day.on { background:#e4f1eb; border-color:var(--acc); }
+.cal .marks { display:flex; gap:2px; align-items:center; height:10px; }
+.cal .marks b { font-size:.7rem; line-height:1; color:var(--fg); }
+.cal .marks .dot { width:7px; height:7px; }
+.lanes { display:flex; gap:8px; margin:8px 0 10px; }
+.lanes .names { display:flex; flex-direction:column; gap:4px; font-size:.75rem; color:var(--mut); }
+.lanes .names span { height:24px; display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.lanes .plot { flex:1; min-width:0; display:flex; flex-direction:column; gap:4px; cursor:pointer; }
+.lane { display:grid; column-gap:2px; height:24px; } .lanes.z1y .lane { column-gap:1px; }
+.lane span { background:var(--bg); border-radius:3px; min-width:0; } .lanes.z1y .lane span { border-radius:1px; }
+.lane span.future { background:var(--card); box-shadow:inset 0 0 0 1px var(--line); }
+.lane span.say { background:var(--say); } .lane span.do { background:var(--do); } .lane span.date { background:var(--date); } .lane span.touch { background:var(--touch); }
+.lane span.today { outline:1px solid var(--fg); outline-offset:0; }
+.lane span.on { outline:2px solid var(--acc); }
+.lane.stars span, .lane.ticks span { background:none; box-shadow:none; font-size:.75rem; text-align:center; line-height:24px; }
+.lane.ticks { height:16px; } .lane.ticks span { font-size:.65rem; color:var(--mut); text-align:left; white-space:nowrap; line-height:16px; }
+.logbar { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin:6px 0; }
+.logbar button.chip { padding:10px 2px; }

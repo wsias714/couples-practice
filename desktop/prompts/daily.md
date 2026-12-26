@@ -7,6 +7,8 @@ ideas: at most 3, fewer is better. Each is small, specific, doable this week, an
 askAbout: at most 2 things worth asking the partner about.
 answers: answer each listed question by id, in plain words, under 120 words. Leave out if there are none.
 
+If something under "Coming up" is near, make the first idea about getting ready for it, allowing for lead time.
+
 Rules:
 - Never write a finished message for them to send. Offer a starting point they put in their own words.
 - Touch has no agenda and is never a lead-up. Keep anything intimate tasteful and non-graphic.

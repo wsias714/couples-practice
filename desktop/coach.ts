@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { seal, unseal } from "../src/lib/crypto.ts";
 import { cleanDaily, cleanWeekly, parseReply, type Daily, type Weekly } from "../src/lib/feeds.ts";
-import { dayKey, plansFor, quietWeeks, upgrade, weekKey, type Data, type Idea } from "../src/lib/model.ts";
+import { addDays, dayKey, entries, plansFor, quietWeeks, upcoming, upgrade, weekKey, type Data, type Idea, type Occasion } from "../src/lib/model.ts";
 
 const home = os.homedir();
 const expand = (p: string) => p.replace(/^~(?=\/|$)/, home);
@@ -113,7 +113,13 @@ function material(data: Data, daily: Daily | null, shared: string): string {
   // Unless the toggle is on, nothing from the private list goes out, including once it is a plan.
   const hide = new Set(data.coachPrivate ? [] : [...data.ideas, ...starters].filter((i) => i.cat === "private").map((i) => i.text));
   const ideas = data.ideas.filter((i) => !hide.has(i.text));
+  const gone = new Set([...data.hidden, ...data.gone]);
+  const occasions = [...data.occasions, ...readJson<Occasion[]>(path.join(content, "occasions.json"), []).filter((o) => !gone.has(o.id))];
+  const today = dayKey(now);
   return `Today: ${now.toDateString()}\n` +
+    section("Coming up", upcoming(data, occasions, today, 45).map((u) => `${u.day} (in ${u.inDays} days): ${u.title}`)) +
+    section("Done in the last two weeks", entries(data, today).filter((e) => e.from !== "note" && e.from !== "checkin" && e.lane && e.day >= addDays(today, -14) && !hide.has(e.text))
+      .map((e) => `${e.day} (${e.lane}) ${e.text}`.trim())) +
     section("Noted about the partner", data.notes.slice().sort((a, b) => b.ts - a.ts).slice(0, 60)
       .map((n) => `[${n.kind}, ${dayKey(new Date(n.ts))}] ${n.text}`)) +
     section("Their week", [data.week.heavy && `heavy: ${data.week.heavy}`, data.week.good && `good news: ${data.week.good}`].filter(Boolean) as string[]) +

@@ -31,7 +31,7 @@ export function CheckIn({ data, upd, ideas, feeds, done, plan }: { data: Data; u
         ...d, week: { ...d.week, heavy: f.theirWeek },
         checkins: [...d.checkins.filter((c) => c.week !== week), { week, ts: Date.now(), ...f }],
       };
-      for (const t of [...picked, own.trim()].filter(Boolean).slice(0, room)) out = addPlan(out, t);
+      for (const t of [...picked, own.trim()].filter(Boolean).slice(0, room)) out = addPlan(out, t, ideas.find((i) => i.text === t)?.cat);
       return out;
     });
     done();

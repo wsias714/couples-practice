@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUILTIN } from "./content/sessions.ts";
 import { mergeSessions, type Session } from "./lib/session.ts";
-import { hasContent, load, merge, save, type Data, type Idea } from "./lib/store.ts";
+import { hasContent, load, merge, save, type Data, type Idea, type Occasion } from "./lib/store.ts";
 import * as dbx from "./lib/dropbox.ts";
 import * as backup from "./lib/backup.ts";
 import { describeError, isAuthError } from "./lib/dbxerr.ts";
@@ -18,7 +18,7 @@ import { Settings, eraseAll } from "./screens/Settings.tsx";
 type Tab = "today" | "noticed" | "ideas" | "dates" | "level";
 type Over = null | "checkin" | "settings";
 const NAV: [Tab, string, JSX.Element][] = [
-  ["today", "Today", <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />],
+  ["today", "Home", <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />],
   ["noticed", "Noticed", <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>],
   ["ideas", "Ideas", <path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10.5c-.7.7-1 1.5-1 2.500H9c0-1-.3-1.800-1-2.500A6 6 0 0 1 12 3z" />],
   ["dates", "Dates", <><rect x="4" y="5" width="16" height="16" rx="2" /><path d="M8 3v4M16 3v4M4 10h16" /></>],
@@ -31,8 +31,8 @@ async function priv<T>(name: string): Promise<T | null> {
   catch { return null; }
 }
 
-type Content = { sj?: unknown; vj?: unknown; gj?: unknown; ij?: unknown; lj?: unknown };
-const FILES: [keyof Content, string][] = [["sj", "sessions.json"], ["vj", "videos.json"], ["gj", "guides.json"], ["ij", "ideas.json"], ["lj", "lessons.json"]];
+type Content = { sj?: unknown; vj?: unknown; gj?: unknown; ij?: unknown; lj?: unknown; oj?: unknown };
+const FILES: [keyof Content, string][] = [["sj", "sessions.json"], ["vj", "videos.json"], ["gj", "guides.json"], ["ij", "ideas.json"], ["lj", "lessons.json"], ["oj", "occasions.json"]];
 const CACHE = "practice.content.v1";
 const cached = (): Content => { try { return JSON.parse(localStorage.getItem(CACHE) ?? "{}") ?? {}; } catch { return {}; } };
 
@@ -126,6 +126,8 @@ export default function App() {
   const starters = (Array.isArray(content.ij) ? content.ij : []) as Idea[];
   const hidden = new Set([...data.hidden, ...data.gone]);
   const ideas = [...data.ideas, ...starters.filter((i) => !hidden.has(i.id))];
+  const onFile = (Array.isArray(content.oj) ? content.oj : []) as Occasion[];
+  const occasions = [...data.occasions, ...onFile.filter((o) => !hidden.has(o.id))];
 
   if (view === "lock")
     return (
@@ -162,7 +164,7 @@ export default function App() {
         )}
         {over === "settings" ? <Settings data={data} upd={upd} sync={sync} refresh={refresh} status={status} backupNow={backupNow} restoreNow={restoreNow} close={() => setOver(null)} />
           : over === "checkin" ? <CheckIn data={data} upd={upd} ideas={ideas} feeds={feeds} done={() => { setOver(null); setTab("today"); window.scrollTo(0, 0); }} plan={() => { setOver(null); setTab("dates"); }} />
-            : tab === "today" ? <Today data={data} upd={upd} ideas={ideas} feeds={feeds} go={go} />
+            : tab === "today" ? <Today data={data} upd={upd} ideas={ideas} occasions={occasions} feeds={feeds} go={go} />
               : tab === "noticed" ? <Noticed data={data} upd={upd} />
                 : tab === "ideas" ? <Ideas data={data} upd={upd} ideas={ideas} />
                   : tab === "dates" ? <Dates data={data} upd={upd} ideas={ideas} />

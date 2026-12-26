@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { empty, hasContent, merge, moments, quietWeeks, remove, upgrade, weekKey, type Data } from "./model.ts";
+import { empty, entries, hasContent, nextOccurrence, upcoming, merge, moments, quietWeeks, remove, upgrade, weekKey, type Data } from "./model.ts";
 
 const note = (id: string, text = id) => ({ id, ts: 1, text, kind: "like" as const });
 const d = (p: Partial<Data>): Data => ({ ...empty(), ...p });
@@ -54,4 +54,25 @@ test("moments are words, newest first, last month only", () => {
     plans: [{ id: "p", week: "w", text: "walk", done: ts(20) }, { id: "q", week: "w", text: "skipped" }],
   }), now);
   assert.deepEqual(m.map((x) => x.text), ["walk", "tea"]);
+});
+
+test("yearly occasions roll over, one-off ones expire", () => {
+  const o = { id: "o", day: "2020-03-05", title: "t", yearly: true };
+  assert.equal(nextOccurrence(o, "2027-03-05"), "2027-03-05");
+  assert.equal(nextOccurrence(o, "2027-03-06"), "2028-03-05");
+  assert.equal(nextOccurrence({ ...o, yearly: false }, "2027-01-01"), null);
+  const u = upcoming(d({ dates: [{ id: "x", day: "2027-03-02", title: "", surprise: true, steps: [] }] }), [o], "2027-03-01", 30);
+  assert.deepEqual(u.map((e) => [e.title, e.inDays]), [["Date night", 1], ["t", 4]]);
+  const prep = d({ dates: [{ id: "y", day: "2027-03-05", title: "t", surprise: true, steps: [] }] });
+  assert.equal(upcoming(prep, [o], "2027-03-01", 30).length, 1);
+});
+
+test("calendar entries stop at today and private plans get no mark", () => {
+  const ts = new Date(2027, 0, 5, 12).getTime();
+  const e = entries(d({
+    logs: [{ id: "l", day: "2027-01-04", kind: "say", ts }],
+    plans: [{ id: "p", week: "w", text: "a", cat: "private", done: ts }, { id: "q", week: "w", text: "b", done: ts }],
+    dates: [{ id: "x", day: "2027-02-01", title: "later", surprise: true, steps: [] }],
+  }), "2027-01-06");
+  assert.deepEqual(e.map((x) => [x.id, x.lane]), [["p", null], ["q", "do"], ["l", "say"]]);
 });
