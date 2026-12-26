@@ -5,6 +5,7 @@ import { hasContent, load, merge, save, type Data, type Idea, type Occasion } fr
 import * as dbx from "./lib/dropbox.ts";
 import * as backup from "./lib/backup.ts";
 import { describeError, isAuthError } from "./lib/dbxerr.ts";
+import { openFeedback } from "./feedback.ts";
 import { Runner, type Guide, type Video } from "./screens/massage.tsx";
 import { LevelUp, type Lesson } from "./screens/LevelUp.tsx";
 import { Today } from "./screens/Today.tsx";
@@ -148,11 +149,12 @@ export default function App() {
   return (
     <>
       <div className="top">
+        <button className="pill" onClick={openFeedback}>Feedback</button>
         <button aria-label="Lock" onClick={() => { setView("lock"); setOver(null); }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
         </button>
-        <button aria-label="Settings" onClick={() => setOver("settings")}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></svg>
+        <button className="pill" onClick={() => setOver("settings")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></svg> Settings
         </button>
       </div>
       <main>

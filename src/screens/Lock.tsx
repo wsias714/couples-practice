@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { checkPasscode, hasPasscode, setPasscode } from "../lib/lock.ts";
+import { openFeedback } from "../feedback.ts";
 
 export function Lock({ open, massage, reset }: { open: () => void; massage: () => void; reset: () => void }) {
   const [code, setCode] = useState("");
@@ -32,6 +33,7 @@ export function Lock({ open, massage, reset }: { open: () => void; massage: () =
       {msg && <p>{msg}</p>}
       <button className="sec massage" onClick={massage}>Massage session (no passcode)</button>
       {!fresh && <button className="link" onClick={reset}>Forgot the passcode?</button>}
+      <button className="link" onClick={openFeedback}>Feedback</button>
     </div>
   );
 }

@@ -26,7 +26,8 @@ iframe { width:100%; aspect-ratio:16/9; border:0; border-radius:8px; }
 button:disabled { opacity:.55; }
 .top { position:fixed; top:0; left:0; right:0; z-index:5; display:flex; justify-content:flex-end; gap:8px; padding:calc(6px + env(safe-area-inset-top)) 10px 6px; background:var(--bg); }
 .top ~ main { padding-top:calc(58px + env(safe-area-inset-top)); }
-.top button { width:44px; height:44px; padding:0; margin:0; border-radius:50%; background:var(--card); box-shadow:0 1px 4px rgba(80,60,40,.25); }
+.top button { min-width:44px; height:44px; padding:0; margin:0; border-radius:22px; background:var(--card); color:var(--fg); font-size:.9rem; box-shadow:0 1px 4px rgba(80,60,40,.25); }
+.top button.pill { display:flex; align-items:center; gap:6px; padding:0 14px; }
 .top svg { width:22px; height:22px; fill:none; stroke:var(--acc); stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; vertical-align:middle; }
 .card.accent { border-left:4px solid var(--acc); }
 .row { display:flex; justify-content:space-between; align-items:center; gap:10px; }
