@@ -68,7 +68,7 @@ export function CheckIn({ data, upd, ideas, feeds, done, plan }: { data: Data; u
 
       <h2>Ask the coach</h2>
       <div className="card">
-        <textarea placeholder="Ask anything. Answered overnight." value={q} onChange={(e) => setQ(e.target.value)} />
+        <textarea placeholder="Ask anything. Answered on Sunday morning." value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="sec" disabled={!q.trim()} onClick={() => { upd((d) => ({ ...d, questions: [...d.questions, { id: uid(), q: q.trim(), ts: Date.now() }] })); setQ(""); }}>Ask</button>
         {waiting.map((x) => <div className="mut" key={x.id}>Waiting: {x.q}</div>)}
         {answers.map((a) => <div key={a.id} className="plan"><b>{a.q}</b><p>{a.a}</p></div>)}

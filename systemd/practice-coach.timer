@@ -1,8 +1,8 @@
 [Unit]
-Description=Practice app daily refresh
+Description=Practice app weekly refresh
 
 [Timer]
-OnCalendar=*-*-* 05:30:00
+OnCalendar=Sun *-*-* 05:30:00
 Persistent=true
 RandomizedDelaySec=300
 

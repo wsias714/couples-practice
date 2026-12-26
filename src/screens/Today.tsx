@@ -91,7 +91,7 @@ export function Today({ data, upd, ideas, feeds, go }: { data: Data; upd: Upd; i
         <div className="card"><h3>Ask about</h3>{askAbout.map((a) => <div key={a}>{a}</div>)}</div>
       )}
 
-      <Suggested data={data} upd={upd} items={feeds.daily?.ideas ?? []} title="Fresh ideas" />
+      <Suggested data={data} upd={upd} items={feeds.daily?.ideas ?? []} title="This week's ideas" />
 
       {data.askedMonth !== month && (
         <div className="card">

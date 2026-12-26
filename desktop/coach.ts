@@ -1,5 +1,5 @@
 /* The laptop half: reads the app's locked backup, asks Claude for a few ideas, writes them back locked.
-     node desktop/coach.ts              daily ideas, plus the weekly coach note when a new week starts
+     node desktop/coach.ts              this week's ideas and answers, plus the coach note (once a week)
      node desktop/coach.ts --dry-run    show which sources were read (never their contents), call nothing
    Settings live outside the repo: ~/.config/practice/config.json and ~/.config/practice/key.
    Claude only, no saved transcript, and the log never holds content. */
@@ -144,7 +144,7 @@ function reminders(data: Data) {
 }
 
 async function main() {
-  if (!mounted(content)) { log("content folder not mounted; skipped"); return; }
+  if (!mounted(content)) { log("content folder not mounted; retrying later"); process.exitCode = 1; return; }
   const keyFile = path.join(CONF, "key");
   if (!fs.existsSync(keyFile)) { log("no key file; skipped"); return; }
   const pass = fs.readFileSync(keyFile, "utf8").trim();
@@ -169,14 +169,14 @@ async function main() {
   const questions = d.questions.filter((q) => !answered.has(q.id)).slice(-5);
   const dailyReply = ask("haiku", `${prompt("daily")}\n---\n${material(d, oldDaily, shared)}${section("Questions", questions.map((q) => `id ${q.id}: ${q.q}`))}`);
   const daily = dailyReply && cleanDaily(dailyReply, dayKey(now), questions, oldDaily?.answers ?? [], now.toISOString());
-  if (daily) { writeSealed("daily.enc", await seal(daily, pass)); log(`daily: ${daily.ideas.length} ideas`); }
-  else { log("daily: nothing usable"); process.exitCode = 1; }
+  if (daily) { writeSealed("daily.enc", await seal(daily, pass)); log(`ideas: ${daily.ideas.length}`); }
+  else { log("ideas: nothing usable"); process.exitCode = 1; }
 
   if (oldWeekly?.week !== weekKey(now)) {
     const reply = ask("sonnet", `${prompt("weekly")}\n---\n${material(d, daily || oldDaily, shared)}`);
     const weekly = reply && cleanWeekly(reply, weekKey(now));
     if (weekly) { writeSealed("coach.enc", await seal(weekly, pass)); log("weekly: written"); }
-    else log("weekly: nothing usable; retries tomorrow");
+    else { log("weekly: nothing usable; retrying later"); process.exitCode = 1; }
   }
 }
 

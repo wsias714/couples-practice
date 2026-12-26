@@ -14,9 +14,10 @@
 - Size: text only, a few KB a month. Seven rotating daily backups, so no pruning job is needed.
 - The Dropbox app needs `files.content.write`. After adding a scope, reconnect in Settings.
 
-## Laptop job (`desktop/coach.ts`, user timer `practice-coach`, 05:30)
+## Laptop job (`desktop/coach.ts`, user timer `practice-coach`, Sundays 05:30)
 
 - Reads: the locked backup, titles from the owner's main calendar (3 weeks), a local events feed, task names from the projects listed in its config. No mail.
-- Calls Claude with no tools, no settings and no saved session: a small model daily, a larger one on the first run of each week. The private list is left out unless the app's toggle is on.
-- Writes `daily.enc` and `coach.enc`. Pauses the calendar reminders after four quiet weeks and restores them.
+- Calls Claude with no tools, no settings and no saved session: a small model for ideas and answers, a larger one for the coach note. The private list is left out unless the app's toggle is on.
+- A failed run retries hourly, up to four starts.
+- Writes `daily.enc` (the ideas; it keeps its first name) and `coach.enc`. Pauses the calendar reminders after four quiet weeks and restores them.
 - Settings: `~/.config/practice/config.json`. Log with counts only: `~/.local/state/practice/coach.log`.
